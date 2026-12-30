@@ -118,11 +118,15 @@ func (a *station) probe(ctx context.Context, p netip.Prefix, id string) {
 	}
 }
 func (a *station) announce(conn *net.UDPConn) {
-	var buf [128]byte
+	// Windows 接收缓冲区过小时会返回 WSAEMSGSIZE，先收完整报文再过滤长度。
+	var buf [65535]byte
 	for {
 		n, src, err := conn.ReadFromUDP(buf[:])
 		if err != nil {
 			return
+		}
+		if n != len(discoveryPrefix)+1 && n != len(discoveryPrefix)+64 {
+			continue
 		}
 		reply := a.answer(string(buf[:n]))
 		if reply != nil && onLAN(src.IP.String(), interfaces()) {

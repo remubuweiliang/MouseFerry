@@ -96,6 +96,7 @@ func (b basis) delta(dx, dy int) (int, int) {
 	}
 	return dx, dy
 }
+func (b basis) center() point { return b.xy(b.depth/2, b.span/2) }
 func (b basis) xy(d, u int) point {
 	if b.flip {
 		d = b.depth - d
@@ -142,7 +143,7 @@ func (p *pointer) handle(e input, now time.Time) action {
 		p.contact = time.Time{}
 		p.remote = true
 		p.depth, p.along = 6, v*float64(p.peer.span)
-		return action{eat: true, enter: true, frame: p.position("enter")}
+		return action{eat: true, enter: true, warp: p.local.center(), frame: p.position("enter")}
 	}
 	if e.button >= 1 && e.button <= 5 {
 		mask := uint8(1 << (e.button - 1))

@@ -105,7 +105,8 @@ func (a *station) runSession(c *tls.Conn, l *link, id string) error {
 	local := a.local
 	a.mu.Unlock()
 	hello := packet{Type: "hello", Name: a.name, Screen: &local}
-	if !a.receiver {
+	// TLS 1.3 客户端握手返回时，对端可能还在验证客户端身份。先等接收端确认。
+	if a.receiver {
 		if err := w.write(hello); err != nil {
 			return err
 		}
@@ -117,7 +118,7 @@ func (a *station) runSession(c *tls.Conn, l *link, id string) error {
 	if who.Screen == nil || !who.Screen.valid() {
 		return errors.New("屏幕信息无效")
 	}
-	if a.receiver {
+	if !a.receiver {
 		if err := w.write(hello); err != nil {
 			return err
 		}

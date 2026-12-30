@@ -24,7 +24,7 @@ func TestFourSeamsMapToFacingEdgeAndBack(t *testing.T) {
 				t.Fatal("first edge contact stole a local event")
 			}
 			a := p.handle(tc.hit, now)
-			if !a.eat || !a.enter || a.frame.Type != "enter" || a.frame.X != tc.target.x || a.frame.Y != tc.target.y {
+			if !a.eat || !a.enter || a.warp != (point{500, 400}) || a.frame.Type != "enter" || a.frame.X != tc.target.x || a.frame.Y != tc.target.y {
 				t.Fatalf("wrong entry %+v", a)
 			}
 			b := p.handle(input{dx: -2 * tc.hit.dx, dy: -2 * tc.hit.dy}, now.Add(time.Second))

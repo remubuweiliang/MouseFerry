@@ -45,8 +45,7 @@ func (c *capture) event(e input) bool {
 	return true
 }
 func (c *capture) restore() {
-	b := c.p.local
-	c.cursor(false, b.xy(b.depth/2, b.span/2))
+	c.cursor(false, c.p.local.center())
 }
 func (c *capture) disarm() {
 	c.mu.Lock()

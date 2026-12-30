@@ -326,3 +326,39 @@ func TestPairingDeadlineCannotBeReused(t *testing.T) {
 		t.Fatal("expired session was trusted")
 	}
 }
+
+func TestSameNameMacCannotTakeOverPairingOrControl(t *testing.T) {
+	mac, pc := stations(t)
+	other := newStation(testStore(t), false, mac.name, mac.local)
+	t.Cleanup(other.close)
+	first := propose(t, mac, pc)
+	shown := pc.view()
+	// 两个请求刻意使用相同的主机名和来源地址。
+	second, _ := startLink(t, other, pc)
+	finished(t, second)
+	if v := pc.view(); v.Ticket != shown.Ticket || v.Code != shown.Code || v.Stage != "show" || other.view().Peer != nil {
+		t.Fatal("second request displaced the current pairing")
+	}
+	if err := mac.verify(mac.view().Ticket, shown.Code); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "approval", func() bool { return pc.view().Stage == "approve" })
+	if err := pc.approve(shown.Ticket); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, first)
+	if v := pc.view(); v.Peer == nil || v.Peer.ID != mac.id {
+		t.Fatal("approved the wrong Mac")
+	}
+	// 即使另一台机器记住了同一台 PC，它也没有被接收端授权。
+	other.Peer = mac.view().Peer
+	denied, _ := startLink(t, other, pc)
+	finished(t, denied)
+	if pc.view().Online || other.view().Online {
+		t.Fatal("wrong Mac was allowed to control the PC")
+	}
+	valid, _ := startLink(t, mac, pc)
+	until(t, "original device", func() bool { return mac.view().Online && pc.view().Online })
+	pc.close()
+	finished(t, valid)
+}

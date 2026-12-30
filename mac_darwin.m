@@ -19,6 +19,8 @@ void mf_screen(int *w, int *h) {
 void mf_cursor(int hide, int x, int y) {
     if (hide) {
         if (!hidden) hidden = CGDisplayHideCursor(CGMainDisplayID()) == kCGErrorSuccess;
+        // 跨屏时把已隐藏的本机指针移离屏幕边缘，避免一直停在 Dock 或热区。
+        if (hidden) CGWarpMouseCursorPosition(CGPointMake(x, y));
     } else {
         CGWarpMouseCursorPosition(CGPointMake(x, y));
         if (hidden) CGDisplayShowCursor(CGMainDisplayID());
@@ -173,7 +175,7 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
     }
     if ([raw isEqual:@"quit"]) { [NSApp terminate:nil]; return; }
     char *reply = mfRequest((char *)raw.UTF8String);
-    NSString *script = [NSString stringWithFormat:@"window.receive(%s)",reply];
+    NSString *script = [NSString stringWithFormat:@"window.receive(%@)", [NSString stringWithUTF8String:reply]];
     free(reply);
     [self.web evaluateJavaScript:script completionHandler:nil];
 }
