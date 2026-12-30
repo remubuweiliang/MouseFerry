@@ -1,0 +1,16 @@
+.DS_Store
+.idea/
+.vscode/
+dist/
+build/
+*.test
+*.syso
+*.exe
+*.app
+*.dmg
+*.pkg
+*.key
+*.pem
+*.log
+/MouseFerry
+/mouseferry
