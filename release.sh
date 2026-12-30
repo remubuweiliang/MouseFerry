@@ -41,7 +41,7 @@ if [[ "$target" == windows || "$target" == all ]]; then
   sips -z 256 256 -s format ico build/mark.png --out build/mark.ico >/dev/null
   GO_WINRES=${GO_WINRES:-"$(go env GOPATH)/bin/go-winres"}
   "$GO_WINRES" simply --arch amd64,arm64 --manifest gui --product-name MouseFerry \
-    --file-description "MouseFerry mouse receiver" --original-filename MouseFerry.exe \
+    --file-description "MouseFerry LAN mouse sharing" --original-filename MouseFerry.exe \
     --product-version "$version" --file-version "$version" --icon build/mark.png
   for arch in amd64 arm64; do
     CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -buildvcs=false \

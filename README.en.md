@@ -2,84 +2,74 @@
 
 [简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English**
 
-Use the mouse connected to your Mac to control a nearby Windows PC. Push through the shared screen edge to click, scroll and drag on Windows. Move back through the same edge to return to your Mac.
+Use one mouse across **2 to 8 Macs or Windows PCs** on the same local network. Push through a screen edge to click, scroll and drag on a neighboring computer. You can start with the mouse on any computer in the group.
 
-![A pointer crossing the shared edge between a Mac and a Windows screen](layout.svg)
+**v0.3.0 preview** · [Downloads and checksums](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.0) · [MIT license](LICENSE)
 
-**0.2.0 preview** · [Releases](https://github.com/remubuweiliang/MouseFerry/releases) · [MIT license](LICENSE)
+![Example group with a host on the left, a Windows PC to its right and another Mac above](docs/layout-en.png)
 
-## Installation
+## Install or upgrade
 
-| Computer | Installer | What to do |
+| System | Installer | Instructions |
 | --- | --- | --- |
-| macOS 13 or later, Apple silicon or Intel | `MouseFerry-macOS.dmg` | Open the disk image, drag MouseFerry to Applications and open it from there. |
-| Windows 10/11, x64 or ARM64 | `MouseFerry-Windows-Setup.exe` | Run the installer on the PC. It selects the architecture and installs for your user account. |
+| macOS 13 or later, Apple silicon or Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.0/MouseFerry-macOS.dmg) | Open the image, drag MouseFerry to Applications and launch it there. Allow MouseFerry under System Settings → Privacy & Security → Accessibility. Allow Local Network access when prompted. |
+| Windows 10/11, x64 or ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.0/MouseFerry-Windows-Setup.exe) | The installer selects the architecture and installs for your account. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if prompted. Allow firewall access only on trusted private networks. |
 
-Get the installers from Releases or [build them from source](#build). A full local build puts both installers and `SHA256SUMS.txt` in `dist/`. Only the EXE needs to be copied to Windows.
+The Mac app has an ad hoc signature and has not been notarized by Apple. The Windows installer has no Authenticode publisher signature. Check the download source and [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.0/SHA256SUMS.txt). If device policy blocks installation, keep protections enabled and consider [building from source](#build-and-test). Installation adds no services, startup items or firewall rules.
 
-- The Windows interface requires the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The app prompts you if it is missing.
-- The Mac app is signed locally and has not been notarized by Apple. The Windows installer has no Authenticode signature. Your system may warn that it cannot verify the publisher. Check the source and file checksums. If your device policy blocks installation, keep system protections enabled and consider building from source.
-- Both apps run on the signed-in user’s desktop. The installer adds no firewall exceptions, system services or startup items.
+**Upgrading from 0.1 or 0.2 requires pairing again.** Quit the old app everywhere and update all computers first. MouseFerry preserves local identity, language, pause state and scroll direction. One-way permissions do not grant group control. Set up the new display layout after pairing. Earlier versions cannot connect to this version.
 
-## Language
+Use the globe menu at the top right for System default, 简体中文, 繁體中文 or English. Each computer remembers its choice. Switching language keeps the session connected. Windows setup has its own language picker. macOS chooses the language for permission prompts.
 
-Use the globe menu in the top right to choose **System default**, 简体中文, 繁體中文 or English. The interface and menus update without disconnecting or pairing again. Each computer saves its own choice.
+## Create a group
 
-- On startup, **System default** uses the first supported language in your system preferences. For Chinese, an explicit script takes precedence. Taiwan, Hong Kong and Macao default to Traditional Chinese. If no language matches, the app uses English. Restart the app after changing the system language.
-- The Windows installer has its own language picker. The uninstaller remembers that choice. macOS chooses the language for system permission prompts.
-- To upgrade from 0.1.0, quit both apps and install the new versions. Keep your identity and settings files to retain your pairing and screen layout.
+1. Connect all computers to the same reachable LAN. Wi-Fi and Ethernet can be mixed. Choose a computer that stays on, such as a Mac mini, as the **host**. Either system can host, send and receive.
+2. On a joining computer, click **Open pairing to join a group**. On the host, click **Add computer** and select the matching name and IP. If discovery fails, enter the IPv4 address shown on the joining computer.
+3. Enter the **8-digit code** on the host. Check the names, addresses and digits on both screens. On the joining computer, click **Codes match, allow mutual control**. Discovery stays open for 2 minutes. Each request expires after 90 seconds or 3 incorrect attempts.
+4. Repeat with the same host for each additional member. A group has one host and up to seven members. A computer can belong to one group at a time. Multiple groups can share a Wi-Fi network.
 
-## First pairing
+**Join only a group you trust.** The host stores and distributes the layout and relays mouse events between members. Each link is encrypted separately. The host can process the relayed events. Joining authorizes mutual mouse control by current and future approved members. Members do not need to pair individually with one another.
 
-1. **Join the same trusted LAN.** Both computers must be able to reach each other on the same IPv4 subnet. Wi-Fi and wired Ethernet can be mixed.
-2. **Click “Start pairing” on Windows.** This opens a two-minute discovery window. If Windows Firewall asks, only allow access on trusted private networks.
-3. **Select the PC on your Mac.** Check its name and IP address. If it does not appear, type the IPv4 address shown in the Windows app. Allow Local Network access on Mac when prompted.
-4. **Enter the 8-digit Windows code on your Mac.** Check that both codes, names and addresses match your devices before clicking “Codes match, allow control” on Windows. A request expires after 90 seconds or three incorrect attempts. Close the dialog to reject an unexpected request.
-5. **Grant Accessibility access on Mac.** Click “Allow” and enable MouseFerry in System Settings → Privacy & Security → Accessibility. If the change does not take effect, quit from the menu bar and reopen the app.
+## Arrange displays
 
-Each computer remembers the other’s identity. With both apps open on the same LAN, they reconnect automatically. To switch computers, click “Unpair” on both devices before starting a new pairing.
+- On the host, drag displays to match your desk. Use rows, offsets, portrait screens or neighbors on any side. Edges snap together. Green lines mark touching edges. Select a reference display and use the directional buttons, or nudge with the arrow keys and hold Shift for larger steps. Zoom with plus and minus, drag empty space to pan and use Fit all to recenter.
+- Each computer can report up to 16 independent displays. Its displays share one number. Mirrored displays count as one desktop. Arrange a computer’s own displays in its system settings first, then match the canvas. The operating system still handles local motion between its own monitors.
+- The pointer travels to the nearest ready, online display in its path, skipping gaps and disconnected devices. Avoid overlaps. A diagonally isolated display needs some horizontal or vertical alignment with another. If only part of an edge faces a neighbor, only that part is usable.
+- The last 64 saved layouts are matched by computer identity, display and desktop resolution. Display changes and membership changes end a crossing in progress. Reset layout on the host restores positions and sizes for the current combination and resets speed and edge settings for the group.
 
-## Screen layout
+### Motion across 1440p and 1080p
 
-On your Mac, drag the orange Windows screen or use the direction buttons. The blue line shows the part of the edge you can cross.
+Suppose two displays are the same physical size and report 2560×1440 and 1920×1080 desktops. With the edges aligned, a vertical position of 720 on the left maps to 540 on the right. With speed trim at 100%, 400 horizontal source units translate to about 300 destination units, and vice versa.
 
-| Desk arrangement | Suggested settings |
+MouseFerry converts movement using desktop units per millimeter and retains fractional motion. macOS supplies logical desktop bounds and reported physical size. Windows supplies DPI-aware coordinates and raw monitor DPI. Missing dimensions are estimated using a common short edge.
+
+1. **Set Display size first.** Match the actual height and position. Equal-height displays do not need a 75% height setting just because they have different pixel counts. Size adjustment ranges from 50% to 200%.
+2. **Adjust Speed trim next.** Select a destination and start at 100%. The 50–300% multiplier applies to all displays on that computer. If the same hand movement moves the pointer 6 cm locally and 8 cm remotely, multiply the current setting by 6/8.
+3. **Mouse settings** controls the delay, push distance and corner guard when first leaving the source computer, plus remote scroll direction. Acceleration, display metadata and network latency can still affect how motion feels.
+
+## Everyday use and recovery
+
+| Situation | What happens |
 | --- | --- |
-| Windows on the right, both screens aligned and equally tall | Right, relative height 100%, vertical offset 0% |
-| Windows on the left, 80% as tall as the Mac display, bottom edges aligned | Left, relative height 80%, vertical offset +10% |
-| Windows centered above your Mac | Above, horizontal offset 0%, relative width based on actual screen widths |
+| Reaching an edge | Push a little farther to cross. Continue through another edge to the next computer or retrace your path to return. |
+| Mouse actions | Movement, double-clicks, left, right, middle, two side buttons, horizontal and vertical scrolling and dragging within a display are supported. Holding a button prevents switching computers. |
+| Two mice in use | A group forwards one mouse at a time. Local input has priority. Move or click the target’s own mouse to take back control. A local drag blocks a new remote turn. |
+| Emergency pause | Press **Ctrl + Option + M** on Mac or **Ctrl + Alt + M** on Windows. You can also pause from the menu bar or system tray. Pausing the host disconnects the group. |
+| Disconnect, lock or sleep | The app restores the local pointer and attempts to release held buttons. The host must stay online. While it is away, each computer stays local. Connections resume after unlock, wake or recovery. |
+| Remove or leave | On the host, use the member’s **•••** menu to remove pairing. On a member, click **Leave group**. Revocation on either side disconnects that link. Clear the old pairing at both ends before pairing again. |
 
-Relative size compares physical height for side-by-side screens and physical width for stacked screens. The default is 100%. Offset measures the distance between screen centers as a percentage of the corresponding Mac screen dimension. Positive values move the PC right or down. MouseFerry maps positions using the desktop sizes reported by each system and keeps part of the edge open for the return trip.
+Closing the window leaves the menu bar or tray app running. MouseFerry shares mouse input only. It does not transfer keystrokes, clipboard content, screen images or files. Cross-computer file drags, login screens, the Windows secure desktop, elevated windows and raw game input are outside its scope.
 
-- Touching the edge once keeps the pointer on Mac. Push a little farther to cross. While holding a mouse button, you stay on the current computer. Release it before crossing.
-- You can move, click, double-click, drag within Windows and scroll. Left, right, middle and two common side buttons are supported. You can adjust pointer speed and scroll direction for Windows.
-- **Emergency pause** works with `Ctrl + Option + M` on Mac and `Ctrl + Alt + M` on Windows. If the shortcut is unavailable, hold `Ctrl + Option` and move the mouse on Mac, or pause from the Windows system tray. Click “Resume sharing” to resume.
-- Sharing continues when you close the window. Use the Mac menu bar or Windows system tray to reopen, pause or quit. The Windows app tries to release held buttons before exiting. On a normal return to Mac, it parks the pointer at the right edge of the Windows screen.
+## Troubleshooting and networking
 
-## Scope and troubleshooting
+- Confirm pairing is open and versions match. Computers must share a reachable private or link-local IPv4 subnet. Guest Wi-Fi isolation, VPNs and firewalls can interfere. Enter an IP manually when broadcast discovery is blocked. If a paired member moves, use its menu on the host to reconnect to its new address.
+- If a device appears but input fails, check pause state, Mac Accessibility access and display alignment. Reapprove the updated app if prompted, then quit and reopen it. A gray status on the host means offline or not ready.
+- Discovery uses UDP `49837`. Sessions use TCP `49836`. Ordinary discovery returns a name, system and public identity only while pairing is open. Each short code comes from a TLS 1.3 session. On reconnect both ends check the saved public keys. IPs, names and broadcasts only help find computers.
+- Identity and preferences live under `~/Library/Application Support/MouseFerry` on Mac and `%LOCALAPPDATA%\MouseFerry` on Windows. Keep `identity` private. Windows uses current-user DPAPI. Mac uses a user-private file. No cloud account or public relay is required.
 
-**Mac supplies the mouse and Windows receives it.** Each computer uses its primary display. Multiple independent pairs can share one LAN. Each computer trusts one other device at a time. A physical mouse on Windows cannot control the Mac. MouseFerry does not share keyboards, screen contents, clipboards or files. Cross-device file dragging and raw input for games are unsupported.
+## Build and test
 
-| Symptom | What to check |
-| --- | --- |
-| No PC in the list | Click “Start pairing” and check network access on both devices. Try the IP address if broadcasts are blocked. Ask the network administrator about client isolation on guest Wi-Fi. |
-| Repeated reconnection attempts | Keep both computers unlocked and both apps open with sharing enabled. If the PC address changed, enter its new IP on Mac. The saved public key will still be checked. |
-| Connected but unable to cross | Check Accessibility access, the primary display and the blue edge in the layout. Release all mouse buttons and keep pushing through the shared part of the edge. |
-| Some Windows apps ignore clicks | [SendInput restrictions](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput) can prevent input to elevated windows, the UAC secure desktop or sign-in screens. Use local Windows input there. |
-| Sleep, screen lock or lost Wi-Fi | Sharing stops. The apps exchange heartbeats and end a session after about 2.2 seconds without a message. They retry after recovery and preserve manual pauses. |
-| Pairing cannot be saved or one computer was reinstalled | Check write access to your app data directory. If only one side remembers the other, unpair it first. |
-
-## Connection and storage
-
-- Windows answers discovery on UDP `49837` and accepts connections on TCP `49836`. Discovery is limited to directly connected private or link-local IPv4 subnets. No public port forwarding, cloud account or relay is needed. Both settings windows load bundled resources.
-- Pairing and control use separate TLS 1.3 application protocols. Each computer derives a short code from the current session’s [TLS exporter](https://www.rfc-editor.org/rfc/rfc8446#section-7.5). Mac checks your entry locally and Windows requires confirmation. The code is never included in discovery packets or session messages. Always compare both codes.
-- On subsequent connections, both devices must prove possession of the paired Ed25519 private keys. TLS client and server certificates are checked against pinned public keys. Names and IP addresses identify devices in the interface and locate them on the LAN. During discovery, an unpaired PC can disclose its name and public device ID to other computers on the LAN.
-- Mac stores its identity and settings in `~/Library/Application Support/MouseFerry/` with identity file mode `0600`. Windows uses `%LOCALAPPDATA%\MouseFerry\` and protects the identity with the current user’s DPAPI. Never share `identity` or `settings.json`.
-- Uninstall from Installed apps on Windows and choose whether to remove your local identity and pairing settings. On Mac, unpair, quit from the menu bar and remove the app.
-
-## Build
-
-Use Go 1.24 or later, preferably a supported release. Tests use temporary files and loopback connections and do not move your physical pointer. Layout tests require Node.js 20 or later.
+Use Go 1.24+ and Node.js 20+. Tests use temporary directories, in-memory connections and loopback networking without moving the real pointer. They cover all four OS role combinations, eight-computer groups, authorization, display routing, motion scaling, disconnects, reconnects and localization. Physical feel, native permissions and Windows app compatibility still require hardware checks.
 
 ```sh
 go mod download
@@ -88,9 +78,10 @@ go vet ./...
 node --test layout.test.cjs
 ```
 
-Install Xcode Command Line Tools on Mac. Run `bash release.sh app` to build a universal Mac app or `bash release.sh mac` to also create a DMG. Building both installers requires an NSIS version that supports ARM64 detection and the Go Windows resource tool.
+On a Mac with Xcode Command Line Tools, run the WebKit tests and build both installers. For Mac only, use `bash release.sh mac` without NSIS or go-winres. The `app` target creates just the universal app. The `windows` target creates just the Windows installer.
 
 ```sh
+swift tests/webkit.swift
 brew install makensis
 go install github.com/tc-hib/go-winres@v0.3.3
 bash release.sh all
@@ -98,14 +89,10 @@ cd dist
 shasum -a 256 -c SHA256SUMS.txt
 ```
 
-You can also build the receiver directly on Windows for the current architecture.
+On Windows, build the desktop app for the current architecture directly.
 
 ```powershell
 go build -trimpath -ldflags="-H windowsgui" -o MouseFerry.exe .
 ```
 
-Translations live in three JSON files in [locales](locales/). Update all three together and preserve the `{seconds}` placeholder. Packaging generates the installer strings and Mac Local Network permission descriptions from these files.
-
-Tests cover language selection and persistence, switching during pairing, coordinate mapping, edge crossings, clicks, drags, authorization, unexpected identities, disconnects, reconnection and screen locks. Accessibility permissions, pointer feel and application-specific Windows input still need verification on real machines.
-
-Released under the [MIT license](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.txt).
+Translations live in [locales](locales/). Update all three catalogs and retain `{seconds}`. Packaging generates the installer and permission messages from these catalogs. See the [MIT license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.txt).

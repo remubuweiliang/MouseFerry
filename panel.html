@@ -27,6 +27,10 @@
  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 11V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-4.5-1.3-6-3l-4-6a2 2 0 0 1 3-2l2 2z"/></symbol>
  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></symbol>
  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M4 3l16 8-7 2-4 7z" fill="currentColor" stroke-linejoin="round"/></symbol>
+ <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+ <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+ <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+ <symbol id="i-group" viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="11" rx="2"/><path d="M19 8h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6M9 15v4M6 19h6"/></symbol>
 </svg>
 <header>
  <div class="bar wrap">
@@ -47,101 +51,54 @@
 </header>
 <main class="wrap" id="main" hidden>
  <div class="title">
-  <div><h1 id="title"></h1><p id="intro"></p></div>
-  <button id="reset" class="muted"><svg class="icon"><use href="#i-reset"/></svg><span data-i18n="reset"></span></button>
+  <div><h1 data-i18n="layout"></h1><p id="intro"></p></div>
+  <button id="prefs" class="secondary"><svg class="icon"><use href="#i-settings"/></svg><span data-i18n="preferences"></span></button>
  </div>
+ <div id="notice" role="status" hidden><span id="message"></span><button id="grant" class="text-link" data-i18n="grant" hidden></button></div>
  <div class="workspace">
   <section class="card editor">
-   <div id="canvas" data-label="canvas">
-    <div class="screen mac" id="mac">
-     <div class="wall">
-      <svg class="art" viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
-       <defs>
-        <linearGradient id="bgMac" x1=".12" x2=".95" y1="0" y2="1"><stop stop-color="#83dcff"/><stop offset=".44" stop-color="#3471fe"/><stop offset="1" stop-color="#3f27ae"/></linearGradient>
-        <linearGradient id="wave1" x1="0" x2=".9" y1="0" y2="1"><stop stop-color="#a7ecff"/><stop offset=".46" stop-color="#70a2ff"/><stop offset="1" stop-color="#3240bd"/></linearGradient>
-        <linearGradient id="wave2" x1=".2" x2=".84" y1="0" y2=".95"><stop stop-color="#536bfa"/><stop offset="1" stop-color="#16176b"/></linearGradient>
-       </defs>
-       <path fill="url(#bgMac)" d="M0 0h400v240H0z"/>
-       <path fill="url(#wave1)" d="M-10 63C110-24 189 214 410 145v98H-10Z"/>
-       <path fill="url(#wave2)" d="M-10 87C119 22 167 263 410 98v146H-10Z"/>
-       <path fill="#102188" opacity=".47" d="M-10 224C126 264 211 139 411 201v45H-10Z"/>
-      </svg>
-      <span class="screen-label">Mac</span>
-      <span class="resolution" id="localSize"></span>
-     </div>
+   <div id="canvas" data-label="canvas" role="group">
+    <div id="world"></div>
+    <div class="tools">
+     <button id="minus" class="icon-btn" data-label="zoomOut" data-tip="zoomOut"><svg class="icon"><use href="#i-minus"/></svg></button>
+     <button id="fit" class="icon-btn" data-label="zoomFit" data-tip="zoomFit"><svg class="icon"><use href="#i-fit"/></svg></button>
+     <button id="plus" class="icon-btn" data-label="zoomIn" data-tip="zoomIn"><svg class="icon"><use href="#i-plus"/></svg></button>
     </div>
-    <button id="win" class="screen win" data-label="moveWindows">
-     <span class="wall">
-      <svg class="art" viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
-       <defs>
-        <linearGradient id="bgWin" x1=".3" y1="0" x2=".8" y2="1"><stop stop-color="#ffce83"/><stop offset=".58" stop-color="#ff8762"/><stop offset="1" stop-color="#c64476"/></linearGradient>
-        <linearGradient id="red1" x1=".1" y1="0" x2="1" y2="1"><stop stop-color="#ee6260"/><stop offset="1" stop-color="#be3d68"/></linearGradient>
-        <linearGradient id="red2" x1="1" y1="0" x2="0" y2="1"><stop stop-color="#ba355f"/><stop offset="1" stop-color="#512b76"/></linearGradient>
-       </defs>
-       <path fill="url(#bgWin)" d="M0 0h400v240H0Z"/>
-       <circle fill="#fff1ba" cx="315" cy="64" r="32"/>
-       <path fill="#ffbf83" d="M0 150C116 85 150 179 282 92Q355 51 400 70V240H0Z"/>
-       <path fill="url(#red1)" d="M0 119C149 46 190 214 400 94V240H0Z"/>
-       <path fill="url(#red2)" d="M0 183C170 89 241 224 400 123V240H0Z"/>
-       <path fill="#53245e" opacity=".63" d="M0 216C182 249 212 155 400 175V240H0Z"/>
-      </svg>
-      <span class="screen-label">Windows</span>
-      <span class="resolution" id="peerSize"></span>
-     </span>
-    </button>
-    <span id="seam" aria-hidden="true"></span>
-    <span id="preview" class="canvas-hint"><svg class="icon"><use href="#i-hand"/></svg><span data-i18n="dragHint"></span></span>
+    <button class="text-link" id="reset"><svg class="icon"><use href="#i-reset"/></svg><span data-i18n="reset"></span></button>
    </div>
-   <div id="controls" class="controls">
-    <div class="field"><span data-i18n="position"></span>
-     <div class="segments" data-label="positionLabel">
-      <button data-side="left"><svg class="icon"><use href="#i-arrow"/></svg><span data-i18n="left"></span></button>
-      <button data-side="top"><svg class="icon"><use href="#i-arrow"/></svg><span data-i18n="top"></span></button>
-      <button data-side="bottom"><svg class="icon"><use href="#i-arrow"/></svg><span data-i18n="bottom"></span></button>
-      <button data-side="right"><svg class="icon"><use href="#i-arrow"/></svg><span data-i18n="right"></span></button>
-     </div>
+   <div class="inspector">
+    <div class="selected"><span class="index" id="number"></span><div><strong id="screenName"></strong><small id="dimensions"></small></div>
+     <span class="auto" data-i18n="autoMotion"></span>
     </div>
-    <label class="field" for="offset"><span id="offsetTitle"></span><input type="range" id="offset" min="-88" max="88" step="1"><output id="offsetVal"></output></label>
-    <label class="field" for="scale"><span id="scaleTitle"></span><input type="range" id="scale" min="50" max="160" step="1"><output id="scaleVal"></output></label>
-   </div>
-   <div id="pc-info" class="controls" hidden>
-    <div class="field"><span data-i18n="computerName"></span><strong id="pcName"></strong></div>
-    <div class="field"><span data-i18n="ipAddress"></span><strong id="pcAddress" class="selectable"></strong></div>
+    <div class="settings" id="controls">
+     <div id="alignRow" class="field">
+      <span data-i18n="align"></span>
+      <select id="anchor" data-label="anchor"></select>
+      <div id="aligners">
+       <button data-side="left" data-label="left" data-tip="left"><svg class="icon"><use href="#i-arrow"/></svg></button>
+       <button data-side="top" data-label="top" data-tip="top"><svg class="icon"><use href="#i-arrow"/></svg></button>
+       <button data-side="bottom" data-label="bottom" data-tip="bottom"><svg class="icon"><use href="#i-arrow"/></svg></button>
+       <button data-side="right" data-label="right" data-tip="right"><svg class="icon"><use href="#i-arrow"/></svg></button>
+      </div>
+     </div>
+     <label class="field" for="scale"><span data-i18n="monitorSize"></span><input id="scale" type="range" min="50" max="200" step="1"><output id="scaleVal"></output></label>
+     <label class="field" for="speed"><span data-i18n="speed"></span><input id="speed" type="range" min="50" max="300" step="5"><output id="speedVal"></output></label>
+    </div>
+    <p id="screenHint"></p>
    </div>
   </section>
   <aside>
-   <section class="card connect">
-    <div class="section-title">
-     <svg class="icon"><use href="#i-link"/></svg><h2 id="pairTitle"></h2>
-     <button id="refresh" class="icon-btn" data-label="refresh" data-tip="refresh"><svg class="icon"><use href="#i-refresh"/></svg></button>
+   <section class="card members">
+    <div class="section-title"><svg class="icon"><use href="#i-group"/></svg><h2 data-i18n="group"></h2><span id="count"></span></div>
+    <div id="roster"></div>
+    <p id="helpJoin"></p>
+    <div class="actions">
+     <button id="invite" class="primary full"><svg class="icon"><use href="#i-plus"/></svg><span data-i18n="invite"></span></button>
+     <button id="arm" class="secondary full"></button>
+     <button id="leave" class="secondary full" data-i18n="leave" hidden></button>
     </div>
-    <div id="find" hidden>
-     <p data-i18n="startOnPC"></p>
-     <div id="nearby"></div>
-     <form id="manual" class="inline"><input type="text" inputmode="decimal" id="ip" autocomplete="off" data-label="ipLabel" data-placeholder="ipPlaceholder" maxlength="15"><button class="primary" type="submit" data-i18n="connect"></button></form>
-    </div>
-    <div id="waiting" hidden>
-     <p id="waitText"></p>
-     <button id="arm" class="primary full"></button>
-    </div>
-    <div id="paired" hidden>
-     <div class="device"><span class="device-icon"><svg class="icon"><use href="#i-pc"/></svg></span><div><strong id="peerName"></strong><small id="peerIP" class="selectable"></small></div></div>
-     <p id="pairedTip"></p>
-     <form id="reconnect" class="inline" hidden><input type="text" inputmode="decimal" autocomplete="off" id="newIP" data-label="newIPLabel" maxlength="15" data-placeholder="newIP"><button class="secondary" type="submit" data-i18n="reconnect"></button></form>
-     <button class="text-link" data-action="forget" data-i18n="forget"></button>
-    </div>
-    <div id="permission" hidden>
-     <svg class="icon"><use href="#i-lock"/></svg><div><strong data-i18n="permissionTitle"></strong><small data-i18n="permissionHint"></small></div>
-     <button class="text-link" id="grant" data-i18n="grant"></button>
-    </div>
-    <p id="message" role="status" hidden></p>
    </section>
-   <section class="card options" id="options">
-    <div class="section-title"><svg class="icon"><use href="#i-mouse"/></svg><h2 data-i18n="preferences"></h2></div>
-    <label class="field" for="speed"><span data-i18n="speed"></span><input id="speed" type="range" min="50" max="300" step="5"><output id="speedVal"></output></label>
-    <label class="field toggle"><span data-i18n="reverse"></span><input id="reverse" type="checkbox" role="switch"></label>
-   </section>
-   <section class="card options" id="safety" hidden>
+   <section class="card security">
     <div class="section-title"><svg class="icon"><use href="#i-lock"/></svg><h2 data-i18n="access"></h2></div>
     <p data-i18n="accessHint"></p>
    </section>
@@ -156,9 +113,29 @@
 <dialog id="dialog" aria-labelledby="dialogTitle">
  <button class="icon-btn close" data-action="close" data-label="close"><svg class="icon"><use href="#i-close"/></svg></button>
  <h2 id="dialogTitle"></h2>
+ <div id="discover" hidden>
+  <p data-i18n="findHint"></p>
+  <div class="section-title"><h3 data-i18n="nearby"></h3><button class="icon-btn" id="refresh" data-tip="refresh" data-label="refresh"><svg class="icon"><use href="#i-refresh"/></svg></button></div>
+  <div id="nearby"></div>
+  <form id="manual" class="inline"><input type="text" inputmode="decimal" id="ip" data-label="ipLabel" data-placeholder="ipPlaceholder" autocomplete="off" maxlength="15" required><button class="secondary" type="submit" data-i18n="connect"></button></form>
+  <p class="consent" data-i18n="groupTrust"></p>
+ </div>
+ <div id="tuning" class="settings" hidden>
+  <p data-i18n="guardHint"></p>
+  <label class="field" for="dwell"><span data-i18n="dwell"></span><input id="dwell" min="0" max="1000" step="25" type="range"><output id="dwellVal"></output></label>
+  <label class="field" for="push"><span data-i18n="push"></span><input id="push" min="1" max="80" step="1" type="range"><output id="pushVal"></output></label>
+  <label class="field" for="corner"><span data-i18n="corner"></span><input id="corner" min="0" max="120" step="1" type="range"><output id="cornerVal"></output></label>
+  <label class="field toggle"><span data-i18n="reverse"></span><input id="reverse" type="checkbox" role="switch"></label>
+  <button id="saveRules" class="primary full" data-i18n="save"></button>
+ </div>
+ <div id="manage" hidden>
+  <p id="memberDetail" class="selectable"></p>
+  <form id="reconnect" class="inline" hidden><input type="text" inputmode="decimal" autocomplete="off" id="newIP" data-label="newIPLabel" maxlength="15" data-placeholder="newIP" required><button class="secondary" type="submit" data-i18n="reconnect"></button></form>
+  <div class="buttons"><button class="secondary" data-action="close" data-i18n="close"></button><button class="danger" id="forget" data-i18n="forget"></button></div>
+ </div>
  <div id="pairDialog" hidden>
   <p id="candidate"></p>
-  <p id="instructions"></p>
+  <p id="instructions"></p><p id="consent" class="consent" data-i18n="groupTrust"></p>
   <div id="digits" class="selectable"></div>
   <form id="verify">
    <input data-label="codeLabel" id="code" maxlength="9" type="text" autocomplete="off" inputmode="numeric" placeholder="0000 0000" required>
@@ -178,7 +155,7 @@
   </ol>
   <div class="buttons"><button class="secondary" id="network" data-i18n="networkSettings"></button><button class="secondary" id="quit" data-i18n="quitApp"></button></div>
  </div>
- <div id="forgetDialog" hidden><p data-i18n="forgetHint"></p><div class="buttons"><button class="secondary" data-action="close" data-i18n="cancel"></button><button class="danger" id="confirmForget" data-i18n="forget"></button></div></div>
+ <div id="forgetDialog" hidden><p id="forgetName"></p><p data-i18n="forgetHint"></p><div class="buttons"><button class="secondary" data-action="close" data-i18n="cancel"></button><button class="danger" id="confirmForget" data-i18n="forget"></button></div></div>
 </dialog>
 <div id="toast" role="alert" hidden></div>
 <script>const languages = /*LANGUAGES*/</script>

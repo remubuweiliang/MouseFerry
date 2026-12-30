@@ -18,21 +18,119 @@ import (
 )
 
 const (
-	pairProtocol    = "mouseferry-pair/1"
-	controlProtocol = "mouseferry-control/1"
+	pairProtocol    = "mouseferry-pair/2"
+	controlProtocol = "mouseferry-control/2"
 )
 
 type device struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	IP   string `json:"ip"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	IP       string `json:"ip"`
+	Platform string `json:"platform,omitempty"`
+}
+type member struct {
+	Device device `json:"device"`
+	Slot   int    `json:"slot"`
+	Speed  int    `json:"speed"`
+}
+type profile struct {
+	Key    string      `json:"key"`
+	Places []placement `json:"places"`
 }
 type settings struct {
-	Language string  `json:"language,omitempty"`
-	Layout   layout  `json:"layout"`
-	Peer     *device `json:"peer,omitempty"`
-	Paused   bool    `json:"paused"`
+	Version  int       `json:"version"`
+	Language string    `json:"language,omitempty"`
+	Paused   bool      `json:"paused"`
+	Guest    bool      `json:"guest"`
+	Upgrade  bool      `json:"upgrade,omitempty"`
+	Trusted  []member  `json:"trusted,omitempty"`
+	Rules    rules     `json:"rules"`
+	Speed    int       `json:"speed"`
+	Profiles []profile `json:"profiles,omitempty"`
 }
+
+func defaults() settings { return settings{Version: 3, Rules: defaultRules(), Speed: 100} }
+func (cfg settings) valid() bool {
+	if cfg.Version != 3 || len(cfg.Trusted) >= maxMachines || cfg.Guest && len(cfg.Trusted) != 1 || !cfg.Rules.valid() || cfg.Speed < 50 || cfg.Speed > 300 || len(cfg.Profiles) > 64 {
+		return false
+	}
+	ids := map[string]bool{}
+	slots := map[int]bool{}
+	for _, m := range cfg.Trusted {
+		if !validID(m.Device.ID) || ids[m.Device.ID] || m.Slot < 1 || m.Slot > maxMachines || slots[m.Slot] || m.Speed < 50 || m.Speed > 300 || cfg.Guest != (m.Slot == 1) {
+			return false
+		}
+		ids[m.Device.ID], slots[m.Slot] = true, true
+	}
+	for _, p := range cfg.Profiles {
+		if !validID(p.Key) || len(p.Places) > maxMachines*maxDisplays {
+			return false
+		}
+		for _, place := range p.Places {
+			if !place.valid() {
+				return false
+			}
+		}
+	}
+	return true
+}
+func (cfg settings) find(id string) int {
+	for i, m := range cfg.Trusted {
+		if m.Device.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+func (cfg settings) nextSlot() int {
+	var used [maxMachines + 1]bool
+	for _, m := range cfg.Trusted {
+		used[m.Slot] = true
+	}
+	for i := 2; i <= maxMachines; i++ {
+		if !used[i] {
+			return i
+		}
+	}
+	return 0
+}
+func readSettings(b []byte) (settings, error) {
+	var cfg settings
+	bad := errors.New("设置文件损坏，请检查 settings.json")
+	if json.Unmarshal(b, &cfg) != nil {
+		return cfg, bad
+	}
+	if cfg.Version == 0 {
+		// 旧授权只允许 Mac 单向控制 Windows，不能升级成互控或授权其他组员。
+		var old struct {
+			Peer   *device `json:"peer"`
+			Layout struct {
+				Side         string
+				Scale, Speed int
+				Reverse      bool
+			} `json:"layout"`
+		}
+		if json.Unmarshal(b, &old) != nil || old.Layout.Scale < 50 || old.Layout.Scale > 160 || old.Layout.Speed < 50 || old.Layout.Speed > 300 || old.Peer != nil && !validID(old.Peer.ID) {
+			return cfg, bad
+		}
+		switch old.Layout.Side {
+		case "left", "right", "top", "bottom":
+		default:
+			return cfg, bad
+		}
+		d := defaults()
+		d.Language, d.Paused, d.Upgrade, d.Rules.Reverse = cfg.Language, cfg.Paused, old.Peer != nil, old.Layout.Reverse
+		cfg = d
+	}
+	if !cfg.valid() {
+		return cfg, bad
+	}
+	if catalogs[cfg.Language] == nil {
+		cfg.Language = ""
+	}
+	return cfg, nil
+}
+
 type store struct {
 	dir, id string
 	cert    tls.Certificate
@@ -43,25 +141,19 @@ func openStore(dir string) (*store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	s := &store{dir: dir, settings: settings{Layout: defaultLayout()}}
+	s := &store{dir: dir, settings: defaults()}
 	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if err == nil {
-		var cfg settings
-		if json.Unmarshal(b, &cfg) != nil || !cfg.Layout.valid() || (cfg.Peer != nil && !validID(cfg.Peer.ID)) {
-			return nil, errors.New("设置文件损坏，请检查 settings.json")
+		if s.settings, err = readSettings(b); err != nil {
+			return nil, err
 		}
-		// 不支持的旧语言回退到系统设置，保留布局和信任关系。
-		if catalogs[cfg.Language] == nil {
-			cfg.Language = ""
-		}
-		s.settings = cfg
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	path := filepath.Join(dir, "identity")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		if s.Peer != nil {
+		if len(s.Trusted) > 0 || s.Upgrade {
 			return nil, errors.New("已配对设备的身份文件丢失")
 		}
 		seed := make([]byte, ed25519.SeedSize)
@@ -94,6 +186,9 @@ func openStore(dir string) (*store, error) {
 	return s, nil
 }
 func (s *store) save(cfg settings) error {
+	if !cfg.valid() {
+		return errors.New("无效的设备或布局设置")
+	}
 	b, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err

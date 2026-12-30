@@ -5,7 +5,8 @@ const all = selector => Array.from(document.querySelectorAll(selector))
 const show = (id, yes) => { $(id).hidden = !yes }
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value }
 const dialog = $("dialog")
-let current, draft, dragging, slider, rects, devicesKey, modal, ticket, toastTimeout
+let current, draft, dragging, sliding, view, devicesKey, modal, ticket, toastTimeout
+let selected=0, zoom=1, pan={x:0,y:0}, activePeer, editingGuard=false
 let lastResponse = ""
 let labels = languages.en
 const t = (key, seconds) => (labels[key] ?? languages.en[key]).replace("{seconds}", String(seconds ?? 0))
@@ -28,8 +29,7 @@ function renderLanguage(v) {
   }
   devicesKey = null
   show("toast", false)
-  if (modal === "help") text("dialogTitle", t("help"))
-  if (modal === "forget") text("dialogTitle", t("forgetTitle"))
+
 }
 
 function post(raw) {
@@ -45,18 +45,20 @@ function toast(value) {
   show("toast",true)
   toastTimeout=setTimeout(()=>show("toast",false),3200)
 }
+
 function setModal(type,title) {
   text("dialogTitle",title)
-  if (modal === type && dialog.open) return
+  if(modal===type&&dialog.open)return
   modal=type
-  show("pairDialog",type==="pair")
-  show("help",type==="help")
-  show("forgetDialog",type==="forget")
-  if (!dialog.open) dialog.showModal()
+  for(const id of ["help","manage","forgetDialog","tuning","discover","pairDialog"]){
+    show(id,id===type||(type==="pair"&&id==="pairDialog"))
+  }
+  if(!dialog.open)dialog.showModal()
 }
 function closeDialog(cancel=true) {
-  if (modal==="pair" && cancel) send("cancel")
-  if (dialog.open) dialog.close()
+  if(modal==="pair"&&cancel)send("cancel")
+  if(dialog.open)dialog.close()
+  editingGuard=false
   modal=null
   ticket=null
   $("code").value=""
@@ -64,18 +66,27 @@ function closeDialog(cancel=true) {
 }
 dialog.addEventListener("cancel",e=>{e.preventDefault();closeDialog()})
 all("[data-action]").forEach(el=>el.onclick=()=>{
-  switch(el.dataset.action){
-    case "close":closeDialog();break
-    case "help":setModal("help",t("help"));break
-    case "forget":setModal("forget",t("forgetTitle"));break
-  }
+  if(el.dataset.action==="help")setModal("help",t("help"))
+  else closeDialog()
 })
-$("confirmForget").onclick=()=>{closeDialog();send("forget")}
+function forgetPeer(peer){
+  activePeer=peer
+  setModal("forgetDialog",t("forgetTitle"))
+  text("forgetName",peer.device.name)
+}
+$("forget").onclick=()=>forgetPeer(activePeer)
+$("leave").onclick=()=>forgetPeer(current.peers[0])
+$("confirmForget").onclick=()=>{closeDialog();send("forget",{slot:activePeer.slot})}
 $("grant").onclick=()=>post("permission")
 $("network").onclick=()=>post("network")
 $("quit").onclick=()=>post("quit")
 $("pause").onclick=()=>send(current.paused?"resume":"pause")
 $("arm").onclick=()=>send(current.pairing?"cancel":"open")
+$("invite").onclick=()=>{
+  setModal("discover",t("invite"))
+  renderNearby(current.devices)
+  send("refresh")
+}
 $("refresh").onclick=()=>{
   $("refresh").classList.add("spin")
   setTimeout(()=>$("refresh").classList.remove("spin"),650)
@@ -90,7 +101,7 @@ $("manual").onsubmit=e=>{
 $("reconnect").onsubmit=e=>{
   e.preventDefault()
   const ip=$("newIP").value.trim()
-  if(ip)send("join",{ip})
+  if(ip){closeDialog();send("reconnect",{ip,slot:activePeer.slot})}
   else $("newIP").focus()
 }
 $("code").oninput=()=>{
@@ -116,6 +127,7 @@ function renderPair(v) {
   text("instructions", t("detail_" + v.stage))
   text("candidate",[v.candidate,v.candidate_ip].filter(Boolean).join("   ·   "))
   ticket=v.ticket
+  show("consent",v.stage==="show"||v.stage==="approve"||v.stage==="enter")
   show("digits",!!v.code)
   text("digits",v.code?v.code.slice(0,4)+" "+v.code.slice(4):"")
   show("verify",entering)
@@ -143,167 +155,306 @@ function renderNearby(devices) {
     item.innerHTML="<span><strong></strong><small></small></span><span></span>"
     item.lastElementChild.textContent=t("pairAction")
     item.querySelector("strong").textContent=d.name
-    item.querySelector("small").textContent=d.ip
+    item.querySelector("small").textContent=[d.platform,d.ip].filter(Boolean).join(" · ")
     item.onclick=()=>send("join",{ip:d.ip,id:d.id})
     list.append(item)
   }
 }
-function renderConnection(v) {
-  const win=v.receiver, peer=v.peer, idle=!peer&&!v.paused
-  document.body.classList.toggle("receiver",win)
+
+const colors=[
+ ["#325edb","#e4ecff","#599bff","#2446c7"],["#b9521a","#ffeddc","#ffac62","#dd582b"],
+ ["#0c816f","#d8f4ef","#47c8bd","#086c72"],["#794dcc","#efe6ff","#ac8ffd","#6446bd"],
+ ["#b33167","#ffe6ee","#fb87a8","#bc2b60"],["#147799","#dff3ff","#61bae5","#106191"],
+ ["#8a6312","#fff0c9","#ecbc4a","#a96c19"],["#51617d","#e5ebf6","#8398b8","#364963"]
+]
+function theme(el,slot){
+  const c=colors[slot-1]||colors[0]
+  for(const [i,k] of ["accent","tint","sky","deep"].entries())el.style.setProperty("--"+k,c[i])
+}
+function nodeFor(slot){return current.desk.nodes.find(n=>n.slot===slot)}
+function nameFor(i){
+  const entry=current.desk.tiles[i]
+  const siblings=current.desk.tiles.filter(q=>q.slot===entry.slot)
+  return nodeFor(entry.slot).name+(siblings.length>1?" · "+(siblings.indexOf(entry)+1):"")
+}
+function renderRoster(v){
+  document.body.classList.toggle("crowded",v.desk.nodes.length>=4)
+  const roster=$("roster")
+  const old=roster.scrollTop
+  roster.replaceChildren()
+  for(const n of v.desk.nodes){
+    const self=n.slot===v.self
+    const peer=v.peers.find(p=>p.slot===n.slot)
+    const row=document.createElement("div")
+    row.innerHTML='<span class="index"></span><button class="meta"><strong></strong><small></small></button><span class="light"></span>'
+    row.className="device"+(!n.online||!n.ready?" off":"")
+    row.dataset.slot=n.slot
+    row.querySelector(".index").textContent=n.slot
+    theme(row,n.slot)
+    const meta=row.querySelector(".meta")
+    meta.firstElementChild.textContent=n.name+(self?" · "+t("thisComputer"):"")
+    const ip=self?v.addresses?.[0]:peer?.device.ip
+    const tag=n.slot===1&&v.peers.length&&(!v.guest||v.online)?t("manager"):""
+    const state=!n.online?t("disconnected"):!n.ready?t("notReady"):""
+    meta.lastElementChild.textContent=[n.platform,state||tag,ip].filter(Boolean).join(" · ")
+    meta.title=[n.name,n.platform,state||tag,ip].filter(Boolean).join(" · ")
+    const index=v.desk.tiles.findIndex(q=>q.slot===n.slot)
+    meta.disabled=index<0
+    meta.onclick=()=>{selected=index;resetView();paint()}
+    if(peer&&!v.guest){
+      const b=document.createElement("button")
+      b.className="icon-btn"
+      b.textContent="•••"
+      b.title=t("manage")+" · "+n.name
+      b.setAttribute("aria-label",b.title)
+      b.onclick=()=>{
+        activePeer=peer
+        text("memberDetail",[n.platform,peer.device.ip,n.online?t("connected"):t("disconnected")].join(" · "))
+        show("reconnect",!n.online)
+        $("newIP").value=""
+        setModal("manage",n.name)
+      }
+      row.append(b)
+    }
+    roster.append(row)
+  }
+  roster.scrollTop=old
+  text("count",v.desk.nodes.length+" / 8")
+}
+function renderConnection(v){
+  const paired=v.peers.length>0
   const [label,style]=v.paused?[t("paused"),"paused"]:
-    v.stage?[t("pairing"),"busy"]:v.remote?[win?t("receiving"):t("controlling"),"busy"]:
-    v.online?[t("connected"),"ready"]:peer?[win?t("waitingMac"):t("reconnecting"),"busy"]:
-    v.pairing?[t("discoverable"),"busy"]:[t("unpaired"),""]
+    v.stage?[t("pairing"),"busy"]:v.pairing?[t("discoverable"),"busy"]:
+    v.remote?[v.receiving?t("receiving"):t("controlling"),"busy"]:
+    v.online&&v.ready?[t("connected"),"ready"]:paired?[t("reconnecting"),""]:[t("unpaired"),""]
   text("connection",label)
   $("connection").className="pill "+style
-  show("pause",!!peer||v.paused)
-  const pauseLabel=t(v.paused?"resume":"pause")
-  $("pause").querySelector("span").textContent=pauseLabel
-  $("pause").setAttribute("aria-label",pauseLabel)
+  text("intro",v.guest?t("memberIntro"):paired?t("layoutIntro"):t("welcome"))
+  show("pause",paired||v.paused)
+  $("pause").querySelector("span").textContent=t(v.paused?"resume":"pause")
   $("pause").querySelector("use").setAttribute("href",v.paused?"#i-play":"#i-pause")
-  text("mod",win?"Alt":"Option")
+  show("invite",!v.guest&&!v.pairing&&!v.paused&&v.peers.length<7)
+  show("arm",!paired&&!v.paused)
+  text("arm",v.pairing?t("stopPairing",v.seconds):t("startPairing"))
+  show("leave",v.guest)
+  show("reset",!v.guest&&paired)
+  $("reset").disabled=v.remote
+  const hint=v.paused?"pauseHint":v.pairing?"waitingHint":!paired?"idleHint":
+    !v.online?"retryHint":v.guest?"acceptedHint":v.peers.length===7?"fullGroup":"addHint"
+  text("helpJoin",t(hint))
+  const mac=v.platform==="macOS"
+  const notices=[]
+  if(v.upgrade)notices.push(t("upgrade"))
+  if(!v.ready)notices.push(t(mac?"permissionHint":"hookFailed"))
+  if(v.message)notices.push(v.message)
+  if(v.online&&!v.ready)text("connection",t("notReady"))
+  text("message",notices.join("  "))
+  show("notice",notices.length>0)
+  show("grant",mac&&!v.ready)
+  show("network",mac)
   show("keys",v.hotkey)
   show("alternate",!v.hotkey)
-  text("alternate",win?t("noHotkeyWindows"):t("noHotkeyMac"))
-  text("title",win?t("receiver"):t("layout"))
-  text("intro",win?t("receiverIntro"):t("layoutIntro"))
-  for(const id of ["mac","seam","reset","controls","options","network"])show(id,!win)
-  for(const id of ["pc-info","safety"])show(id,win)
-  show("refresh",!win&&idle)
-  show("find",!win&&idle)
-  show("waiting",!peer&&(win||v.paused))
-  show("paired",!!peer)
-  show("reconnect",!!peer&&!win&&!v.online&&!v.paused)
-  show("permission",!win&&!v.ready&&!v.paused)
-  show("arm",win&&!v.paused)
-  $("win").disabled=win
-  if(win){
-    text("pcName",v.name)
-    text("pcAddress",v.addresses?.join("\n")||t("disconnected"))
-    text("arm",v.pairing?t("stopPairing",v.seconds):t("startPairing"))
-  }
-  text("pairTitle",peer?t("pairedDevice"):win?t("pairMac"):t("connectWindows"))
-  text("waitText",v.paused?t("pauseHint"):
-    v.pairing?t("waitingHint"):
-    t("idleHint"))
-  if(peer){
-    text("peerName",peer.name)
-    text("peerIP",peer.ip)
-    text("pairedTip",v.paused?t("pausedHint"):
-      !v.online?t("retryHint"):
-      win?t("acceptedHint"):
-      !v.ready?t("grantHint"):
-      t("crossHint"))
-  }else if(!win)renderNearby(v.devices||[])
-  text("message",v.message||"")
-  show("message",!!v.message&&!v.paused)
+  text("alternate",t(mac?"noHotkeyMac":"noHotkeyWindows"))
+  text("mod",mac?"Option":"Alt")
+  show("controls",!v.guest&&paired)
+  show("prefs",!v.guest)
+  $("prefs").disabled=v.remote
+  renderRoster(v)
+  if(modal==="discover")renderNearby(v.devices)
 }
-
-function place(id,rect) {
-  const el=$(id), {x,y,w,h}=rect
-  Object.assign(el.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px"})
-  el.style.setProperty("--label",Math.max(11,Math.min(24,w/10.5,h/5.7))+"px")
-  el.style.setProperty("--bezel",Math.min(w,h)/12+"px")
-  el.classList.toggle("tiny",w<117||h<74)
-  el.classList.toggle("mini",w<75||h<46)
+const world=$("world")
+function resetView(){zoom=1;pan={x:0,y:0}}
+function zoomBy(factor){
+  const old=zoom
+  zoom=Math.max(.6,Math.min(5,zoom*factor))
+  pan={x:pan.x*zoom/old,y:pan.y*zoom/old}
+  paint()
 }
-function range(id,n,label,center=false) {
+$("minus").onclick=()=>zoomBy(1/1.25)
+$("plus").onclick=()=>zoomBy(1.25)
+$("fit").onclick=()=>{resetView();paint()}
+$("reset").onclick=()=>send("layout",{layout:{revision:current.desk.revision,reset:true}})
+$("canvas").onwheel=e=>{
+  if(!e.ctrlKey&&!e.metaKey)return
+  e.preventDefault()
+  zoomBy(e.deltaY<0?1.15:1/1.15)
+}
+function range(id,value,unit=""){
   const el=$(id)
-  el.value=n
-  const fraction=(n-Number(el.min))*100/(Number(el.max)-Number(el.min))
-  el.style.setProperty("--low",(center?Math.min(50,fraction):0)+"%")
-  el.style.setProperty("--pct",(center?Math.max(50,fraction):fraction)+"%")
-  text(id+"Val",label)
+  el.value=String(value)
+  el.style.setProperty("--pct",100*(el.value-el.min)/(el.max-el.min)+"%")
+  text(id+"Val",el.value+unit)
 }
-function resolution(s) {return s?.width&&s?.height?s.width+" × "+s.height:""}
-function paint() {
-  if(!current||!draft)return
-  const {screen,other,receiver}=current
-  const width=$("canvas").clientWidth,height=$("canvas").clientHeight
-  text("localSize",resolution(screen))
-  text("peerSize",receiver?resolution(screen):resolution(other))
-  show("preview",!receiver && Math.abs(draft.offset)<32 && draft.scale<=120)
-  if(receiver){
-    const ratio=screen.width/screen.height||16/9
-    const w=Math.min(width*.71,(height-85)*ratio,390),h=w/ratio
-    place("win",{x:(width-w)/2,y:(height-h)/2-10,w,h})
+function inspector(){
+  const d=current.desk
+  const tile=d.tiles[selected],m=tile.monitor
+  const dims=draft.places[selected]
+  theme($("number"),tile.slot)
+  text("number",tile.slot)
+  text("screenName",nameFor(selected))
+  const detail=m.mmWidth?m.mmWidth+" × "+m.mmHeight+" mm":t("estimated")
+  text("dimensions",m.width+" × "+m.height+"  ·  "+detail)
+  text("screenHint",current.guest?t("guestHint"):current.peers.length?t("sizeHint"):t("autoHint"))
+  if(current.guest)return
+  range("scale",Math.round(dims.w/naturalSize(m).w*100),"%")
+  range("speed",draft.speeds[tile.slot],"%")
+  const anchor=$("anchor")
+  const wanted=anchor.value
+  anchor.replaceChildren()
+  d.tiles.forEach((q,i)=>{if(i!==selected)anchor.add(new Option(q.slot+" · "+nameFor(i),String(i)))})
+  if(wanted!==""&&Number(wanted)!==selected&&d.tiles[Number(wanted)])anchor.value=wanted
+  show("alignRow",d.tiles.length>1)
+  for(const el of all("#controls input,#controls select,#controls button"))el.disabled=current.remote
+}
+function paint(){
+  if(!current||!draft||!draft.places.length)return
+  const d=current.desk
+  if(!dragging||dragging.pan)view=fitView(draft.places,world.clientWidth,world.clientHeight,zoom,pan)
+  const boxes=project(draft.places,view)
+  $("canvas").classList.toggle("invalid",!isConnected(draft.places))
+  $("canvas").classList.toggle("zoomed",zoom>1)
+  $("minus").disabled=zoom<=.6
+  $("plus").disabled=zoom>=5
+  const nodes=[]
+  for(const [i,tile] of d.tiles.entries()){
+    const b=boxes[i],m=tile.monitor
+    const el=document.createElement("button")
+    el.type="button"
+    el.dataset.index=i
+    el.className="screen"+(i===selected?" chosen":"")+(b.w<143||b.h<95?" small":"")+(b.w<94||b.h<63?" mini":"")+(current.guest||current.remote?" fixed":"")
+    el.innerHTML="<b></b><span></span><small></small>"
+    el.querySelector("b").textContent=tile.slot
+    el.querySelector("span").textContent=nameFor(i)
+    el.querySelector("small").textContent=m.width+" × "+m.height
+    el.title=nameFor(i)+" · "+m.width+" × "+m.height
+    el.setAttribute("aria-label",el.title)
+    el.setAttribute("aria-pressed",String(i===selected))
+    const inset=Math.min(6,b.w*.04,b.h*.06)
+    Object.assign(el.style,{left:b.x+inset+"px",top:b.y+inset+"px",width:Math.max(3,b.w-inset*2)+"px",height:Math.max(3,b.h-inset*2)+"px"})
+    theme(el,tile.slot)
+    nodes.push(el)
+  }
+  for(const l of project(seams(draft.places),view)){
+    const line=document.createElement("div")
+    line.className="seam"
+    Object.assign(line.style,{left:l.x-(l.w?0:1.5)+"px",top:l.y-(l.h?0:1.5)+"px",width:(l.w||3)+"px",height:(l.h||3)+"px"})
+    nodes.push(line)
+  }
+  const focus=document.activeElement?.dataset.index
+  world.replaceChildren(...nodes)
+  if(focus!==undefined)nodes[focus]?.focus({preventScroll:true})
+  for(const row of all(".device"))row.classList.toggle("focused",Number(row.dataset.slot)===d.tiles[selected].slot)
+  if(!dragging&&!sliding)inspector()
+}
+function commit(){
+  if(!isConnected(draft.places)){
+    draft=editFrom(current.desk)
+    paint()
+    toast(t("layoutInvalid"))
     return
   }
-  const {side,offset,scale,speed,reverse}=draft
-  const row=horizontal(side)
-  $("canvas").classList.toggle("vertical",!row)
-  rects=screens(draft,screen,other,width,height)
-  const {mac:a,win:b}=rects
-  place("mac",a)
-  place("win",b)
-  const left=Math.max(a.x,b.x), top=Math.max(a.y,b.y)
-  place("seam",row?
-    {x:left-11.5,y:top,w:3,h:Math.min(a.y+a.h,b.y+b.h)-top}:
-    {x:left,y:top-8.5,w:Math.min(a.x+a.w,b.x+b.w)-left,h:3})
-  all("[data-side]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.side===side)))
-  text("offsetTitle",row?t("verticalOffset"):t("horizontalOffset"))
-  text("scaleTitle",row?t("scaleHeight"):t("scaleWidth"))
-  $("offset").min=-limit(scale)
-  $("offset").max=limit(scale)
-  range("offset",offset,(offset>0?"+":"")+offset+"%",true)
-  range("scale",scale,scale+"%")
-  range("speed",speed,speed+"%")
-  $("reverse").checked=reverse
-}
-function commit() {
-  paint()
-  lastResponse=""
   send("layout",{layout:draft})
 }
-function setSide(side) { draft.side=side;draft.offset=0;commit() }
-all("[data-side]").forEach(el=>el.onclick=()=>setSide(el.dataset.side))
-$("reset").onclick=()=>{Object.assign(draft,{side:"right",offset:0,scale:100});commit()}
-for(const id of ["speed","offset","scale"]){
-  const el=$(id)
-  el.oninput=()=>{
-    slider=id
-    draft[id]=Number(el.value)
-    draft.offset=clampOffset(draft.scale,draft.offset)
-    paint()
+world.onpointerdown=e=>{
+  if(e.button!==0||dragging)return
+  const el=e.target.closest(".screen")
+  if(el)selected=Number(el.dataset.index)
+  if(!el||(!current.guest&&!current.remote&&draft.places.length>1)){
+    e.preventDefault()
+    world.setPointerCapture(e.pointerId)
+    dragging={id:e.pointerId,x:e.clientX,y:e.clientY,pan:!el,offset:pan,original:draft.places,moved:false}
+    $("canvas").classList.add("dragging")
   }
-  el.onchange=()=>{slider=null;commit()}
-  el.onblur=()=>{if(slider===id){slider=null;commit()}}
-}
-$("reverse").onchange=()=>{draft.reverse=$("reverse").checked;commit()}
-$("win").onkeydown=e=>{
-  const side={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"top",ArrowDown:"bottom"}[e.key]
-  if(side){e.preventDefault();setSide(side)}
-}
-$("win").onpointerdown=e=>{
-  if(e.button!==0||dragging||current.receiver)return
-  e.preventDefault()
-  const {win,mac}=rects
-  dragging={id:e.pointerId,mac,dx:win.x+win.w/2-e.clientX,dy:win.y+win.h/2-e.clientY,original:{...draft}}
-  $("win").setPointerCapture(e.pointerId)
-  $("canvas").classList.add("dragging")
-}
-$("win").onpointermove=e=>{
-  if(!dragging||dragging.id!==e.pointerId)return
-  Object.assign(draft,dragTo(dragging.mac,e.clientX+dragging.dx,e.clientY+dragging.dy,draft.scale))
   paint()
 }
-function endDrag(e) {
-  if(!dragging||dragging.id!==e.pointerId)return
-  if(e.type==="pointercancel")draft=dragging.original
+world.onpointermove=e=>{
+  const d=dragging
+  if(!d||d.id!==e.pointerId)return
+  const dx=e.clientX-d.x,dy=e.clientY-d.y
+  if(!d.moved&&Math.hypot(dx,dy)<3)return
+  d.moved=true
+  if(d.pan)pan={x:d.offset.x+dx,y:d.offset.y+dy}
+  else{
+    const p=d.original[selected]
+    draft.places=moveTile(d.original,selected,p.x+dx/view.k,p.y+dy/view.k,Math.min(35,8/view.k))
+  }
+  paint()
+}
+function endDrag(e){
+  const d=dragging
+  if(!d||d.id!==e.pointerId)return
   dragging=null
   $("canvas").classList.remove("dragging")
+  if(e.type!=="pointerup")draft.places=d.original
+  else if(d.moved&&!d.pan)commit()
+  paint()
+}
+world.onpointerup=endDrag
+world.onpointercancel=endDrag
+world.onlostpointercapture=endDrag
+world.onkeydown=e=>{
+  const index=e.target.dataset.index
+  if(index===undefined)return
+  selected=Number(index)
+  if(e.key==="Enter"||e.key===" "){paint();return}
+  if(current.guest||current.remote||!e.key.startsWith("Arrow"))return
+  e.preventDefault()
+  const step=e.shiftKey?10:1
+  const p=draft.places[selected]
+  const dx=e.key==="ArrowRight"?step:e.key==="ArrowLeft"?-step:0
+  const dy=e.key==="ArrowDown"?step:e.key==="ArrowUp"?-step:0
+  draft.places=moveTile(draft.places,selected,p.x+dx,p.y+dy,0)
+  commit()
+  paint()
+}
+for(const b of all("[data-side]"))b.onclick=()=>{
+  draft.places=align(draft.places,selected,Number($("anchor").value),b.dataset.side)
+  resetView()
+  paint()
   commit()
 }
-$("win").onpointerup=endDrag
-$("win").onpointercancel=endDrag
-$("win").onlostpointercapture=endDrag
-
+for(const id of ["speed","scale"]){
+  $(id).oninput=e=>{
+    if(!sliding)sliding=draft.places
+    const n=Number(e.target.value)
+    range(id,n,"%")
+    const tile=current.desk.tiles[selected]
+    if(id==="speed")draft.speeds[tile.slot]=n
+    else draft.places=resizeTile(sliding,selected,tile.monitor,n)
+    paint()
+  }
+  $(id).onchange=()=>{sliding=null;commit();paint()}
+}
+const ruleUnits={push:"",dwell:" ms",corner:" px"}
+for(const [id,unit] of Object.entries(ruleUnits))$(id).oninput=e=>range(id,e.target.value,unit)
+$("prefs").onclick=()=>{
+  editingGuard=true
+  for(const [id,unit] of Object.entries(ruleUnits))range(id,draft.rules[id],unit)
+  $("reverse").checked=draft.rules.reverse
+  setModal("tuning",t("preferences"))
+}
+$("saveRules").onclick=()=>{
+  for(const id of Object.keys(ruleUnits))draft.rules[id]=Number($(id).value)
+  draft.rules.reverse=$("reverse").checked
+  closeDialog()
+  commit()
+}
 window.receive=v=>{
   const key=JSON.stringify(v)
-  if(!v.error&&lastResponse===key)return
+  if(!v.error&&key===lastResponse)return
   lastResponse=v.error?"":key
-  if(!dragging&&!slider)draft={...v.layout}
+  const changed=current?.desk.revision!==v.desk.revision||current?.self!==v.self||current?.guest!==v.guest
+  if(changed||v.error){
+    dragging=null
+    sliding=null
+    $("canvas").classList.remove("dragging")
+    draft=editFrom(v.desk)
+    if(editingGuard)closeDialog()
+    if(!current||v.self!==current.self||v.desk.tiles.length!==current.desk.tiles.length){
+      selected=Math.max(0,v.desk.tiles.findIndex(q=>q.slot===v.self))
+      resetView()
+    }
+  }
   renderLanguage(v)
   show("main",true)
   renderConnection(v)

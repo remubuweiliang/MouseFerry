@@ -8,22 +8,10 @@ import (
 
 func TestNativeBridgeValidatesAndSavesLayout(t *testing.T) {
 	a, b := stations(t)
-	for _, bad := range []string{`{"op":"open"}`, `{"op":"join","ip":"8.8.8.8"}`, `{"op":"writeFile"}`, `{"op":"layout","layout":{"side":"down","speed":100,"scale":100}}`} {
+	for _, bad := range []string{`{"op":"join","ip":"8.8.8.8"}`, `{"op":"writeFile"}`, `{"op":"layout","layout":{"places":[]}}`} {
 		if r := a.dispatch(bad); !strings.Contains(r, `"error":`) {
-			t.Fatalf("accepted %v", bad)
+			t.Fatal("accepted", bad)
 		}
-	}
-	if a.view().Layout != defaultLayout() {
-		t.Fatal("invalid update took effect")
-	}
-	v := a.dispatch(`{"op":"layout","layout":{"side":"top","offset":20,"scale":75,"speed":200,"reverse":true}}`)
-	var reply status
-	if err := json.Unmarshal([]byte(v), &reply); err != nil || reply.Layout.Side != "top" || reply.Layout.Speed != 200 || !reply.Layout.Reverse {
-		t.Fatal("bad layout response", v)
-	}
-	s, err := openStore(a.dir)
-	if err != nil || s.Layout != reply.Layout {
-		t.Fatal("layout not saved", err)
 	}
 	if r := b.dispatch(`{"op":"open"}`); !strings.Contains(r, `"pairing":true`) {
 		t.Fatal("not open", r)
@@ -35,8 +23,29 @@ func TestNativeBridgeValidatesAndSavesLayout(t *testing.T) {
 	if r := a.dispatch(`{"op":"state"}`); strings.Contains(r, a.id) || strings.Contains(r, "identity") {
 		t.Fatal("leaked identity")
 	}
+	pairStations(t, a, b)
+	done, _ := startLink(t, a, b)
+	until(t, "online", func() bool { return a.view().Online && b.view().Online })
+	u := editBoard(a.view().Desk)
+	u.Speeds[2] = 200
+	u.Rules.Reverse = true
+	u.Places[1].Y = 38
+	raw, _ := json.Marshal(request{Op: "layout", Layout: u})
+	var reply status
+	v := a.dispatch(string(raw))
+	if err := json.Unmarshal([]byte(v), &reply); err != nil || reply.Desk.Tiles[1].Place.Y != 38 || reply.Desk.Tiles[1].Speed != 200 || !reply.Desk.Rules.Reverse {
+		t.Fatal("bad layout", v)
+	}
+	if r := a.dispatch(string(raw)); !strings.Contains(r, `"error":`) {
+		t.Fatal("accepted stale layout")
+	}
+	s, err := openStore(a.dir)
+	if err != nil || !s.Rules.Reverse || len(s.Profiles) != 1 || s.Trusted[0].Speed != 200 {
+		t.Fatal("layout not saved", err)
+	}
+	a.close()
+	finished(t, done)
 }
-
 func TestSuspendStopsAndWaitsForAllWakeEvents(t *testing.T) {
 	a, b := stations(t)
 	pairStations(t, a, b)

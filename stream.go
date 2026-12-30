@@ -13,7 +13,7 @@ type wire struct {
 	in *bufio.Reader
 }
 
-func newWire(c net.Conn) *wire { return &wire{c, bufio.NewReaderSize(c, 2048)} }
+func newWire(c net.Conn) *wire { return &wire{c, bufio.NewReaderSize(c, 65536)} }
 func readPacket(r *bufio.Reader) (packet, error) {
 	data, err := r.ReadSlice('\n')
 	if err != nil {

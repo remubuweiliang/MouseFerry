@@ -30,7 +30,9 @@ func TestIdentitySurvivesRestartAndForgettingRemovesTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := device{ID: testStore(t).id, Name: "另一台", IP: "192.168.1.5"}
-	cfg := settings{Layout: layout{"left", 12, 90, 140, true}, Peer: &d, Paused: true}
+	cfg := s.settings
+	cfg.Trusted = []member{{Device: d, Slot: 2, Speed: 140}}
+	cfg.Paused = true
 	if err := s.save(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +41,7 @@ func TestIdentitySurvivesRestartAndForgettingRemovesTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := s2.settings
-	if s2.id != s.id || len(s.id) != 64 || s.id == d.ID || got.Layout != cfg.Layout || !got.Paused || got.Peer == nil || *got.Peer != d {
+	if s2.id != s.id || len(s.id) != 64 || s.id == d.ID || got.Rules != cfg.Rules || !got.Paused || len(got.Trusted) != 1 || got.Trusted[0] != cfg.Trusted[0] {
 		t.Fatalf("lost identity or pairing %+v", got)
 	}
 	path := filepath.Join(dir, "identity")
@@ -49,12 +51,12 @@ func TestIdentitySurvivesRestartAndForgettingRemovesTrust(t *testing.T) {
 			t.Fatal("identity is not user-only", err)
 		}
 	}
-	cfg.Peer = nil
+	cfg.Trusted = nil
 	if err := s2.save(cfg); err != nil {
 		t.Fatal(err)
 	}
 	s3, err := openStore(dir)
-	if err != nil || s3.Peer != nil {
+	if err != nil || len(s3.Trusted) != 0 {
 		t.Fatalf("forgotten device restored: %v", err)
 	}
 	broken := []byte("invalid key")
@@ -152,5 +154,42 @@ func TestMutualPinning(t *testing.T) {
 				t.Fatalf("unexpected handshake: %v", err)
 			}
 		})
+	}
+}
+
+func TestUpgradeDoesNotExpandSingleDirectionTrust(t *testing.T) {
+	dir := t.TempDir()
+	s, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"layout":{"side":"right","speed":125,"scale":100},"language":"zh-Hant","peer":{"id":"` + testStore(t).id + `"},"paused":true}`
+	if err = os.WriteFile(filepath.Join(dir, "settings.json"), []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	after, err := openStore(dir)
+	if err != nil || !after.Upgrade || after.id != s.id || len(after.Trusted) > 0 || !after.Paused || after.Language != "zh-Hant" {
+		t.Fatal("changed identity or granted group trust", err)
+	}
+}
+
+func TestStoreRejectsOversizedRosterAndDuplicateSlots(t *testing.T) {
+	s := testStore(t)
+	cfg := s.settings
+	for i := 2; i <= 9; i++ {
+		cfg.Trusted = append(cfg.Trusted, member{Device: device{ID: testStore(t).id}, Slot: i, Speed: 100})
+	}
+	if s.save(cfg) == nil {
+		t.Fatal("ninth machine")
+	}
+	cfg.Trusted = cfg.Trusted[:2]
+	cfg.Trusted[1].Slot = 2
+	if s.save(cfg) == nil {
+		t.Fatal("duplicate slot")
+	}
+	cfg.Trusted[1].Slot = 3
+	cfg.Trusted[1].Device = cfg.Trusted[0].Device
+	if s.save(cfg) == nil {
+		t.Fatal("duplicate pin")
 	}
 }

@@ -1,39 +1,53 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const {screens, dragTo, limit} = require("./layout.js")
-const local={width: 1920,height: 1080}, other={width: 2560,height: 1440}
+const {fitView, moveTile, isConnected, resizeTile, editFrom, align, seams} = require("./layout.js")
+const row = [{x:0,y:0,w:600,h:340},{x:600,y:0,w:400,h:250}]
 
-test("Windows 屏幕在指定方向，接缝偏移与后端比例一致",()=>{
- for(const side of ["left","right","top","bottom"]){
-  const l={side,scale:70,offset:15}
-  const {mac,win}=screens(l,local,other,560,278)
-  assert.ok(mac.w>0&&win.w>0)
-  const horizontal=side==="right"||side==="left"
-  if(side==="right")assert.ok(win.x>mac.x+mac.w)
-  if(side==="left")assert.ok(mac.x>win.x+win.w)
-  if(side==="top")assert.ok(mac.y>win.y+win.h)
-  if(side==="bottom")assert.ok(win.y>mac.y+mac.h)
-  const along=horizontal?"h":"w",axis=horizontal?"y":"x"
-  assert.ok(Math.abs(win[along]/mac[along]-.7)<1e-6)
-  assert.ok(Math.abs(win[axis]-mac[axis]-mac[along]*.3)<1e-6)
+test("自由放置、吸附四边和底部对齐，保留负坐标",()=>{
+ for(const [x,y,want] of [[-399,2,[-400,0]],[601,89,[600,90]],[100,-249,[100,-250]],[102,338,[100,340]],[745,35,[745,35]]]){
+  const next=moveTile(row,1,x,y,7)
+  assert.deepEqual([next[1].x,next[1].y],want)
+  assert.equal(isConnected(next),true)
  }
+ assert.equal(row[1].x,600)
 })
-test("极端比例和小窗口中屏幕仍完整可见",()=>{
- for(const side of ["left","right","top","bottom"]){
-  for(const scale of [50,100,160]) for(const offset of [-limit(scale),limit(scale)]){
-   const {mac,win}=screens({side,scale,offset},local,{width:1080,height:1920},350,222)
-   for(const r of [mac,win]){
-    assert.ok(r.x>=0&&r.x+r.w<=350&&r.y>=0&&r.y+r.h<=222)
-   }
+test("重叠时寻找最近的空边，完全孤立的对角位置不可保存",()=>{
+ const moved=moveTile(row,1,484,44,4)
+ assert.equal(moved[1].x,600)
+ assert.equal(isConnected([{...row[0]},{...row[1],x:680,y:400}]),false)
+ assert.equal(isConnected([{...row[0]},{...row[1],x:220}]),false)
+})
+test("八台设备和竖屏在窄窗口中完整可见，放大时仍可定位",()=>{
+ const boxes=Array.from({length:8},(_,i)=>({x:(i%4-1)*600,y:(Math.floor(i/4)-1)*600,w:i%2?580:310,h:i%2?340:560}))
+ for(const [w,h] of [[300,164],[710,366],[1500,640]]){
+  const v=fitView(boxes,w,h,1)
+  for(const r of v.boxes){
+   assert.ok(r.x>=0&&r.x+r.w<=w&&r.y>=0&&r.y+r.h<=h&&r.w>0)
   }
+  assert.ok(fitView(boxes,w,h,2).k>v.k)
  }
 })
-test("拖动可以换边、对齐中心、吸附底边并保留可返回的接缝",()=>{
- const rect={x:200,y:120,w:200,h:100}
- assert.deepEqual(dragTo(rect,100,172,100),{side:"left",offset:0})
- assert.deepEqual(dragTo(rect,500,196,50),{side:"right",offset:25})
- assert.deepEqual(dragTo(rect,300,44,100),{side:"top",offset:0})
- assert.deepEqual(dragTo(rect,345,300,100),{side:"bottom",offset:23})
- assert.equal(limit(50),63)
- assert.equal(limit(160),118)
+test("物理尺寸缩放、布局重排和恢复不会修改服务端数据",()=>{
+ const info={revision:4,rules:{dwell:0,push:4,corner:16,reverse:false},nodes:[{slot:1,speed:100},{slot:2,speed:95}],tiles:row.map((p,i)=>({slot:i+1,place:p}))}
+ const edit=editFrom(info)
+ edit.places=resizeTile(edit.places,1,{width:1600,height:1000,mmWidth:400,mmHeight:250},120)
+ assert.equal(edit.places[1].w,480)
+ assert.equal(edit.places[1].h,300)
+ assert.equal(edit.speeds[2],95)
+ assert.equal(info.tiles[1].place.w,400)
+ assert.ok(isConnected(edit.places))
+ const moved=align(edit.places,1,0,"top")
+ assert.equal(moved[1].y,-300)
+ assert.deepEqual(seams(moved),[{x:60,y:0,w:480,h:0}])
+ assert.deepEqual(seams(row),[{x:600,y:0,w:0,h:250}])
+})
+test("大量设备连续拖动也不会叠在一起",()=>{
+ let boxes=Array.from({length:8},(_,i)=>({x:i*300,y:0,w:300,h:200}))
+ for(let i=0;i<80;i++){
+   const next=moveTile(boxes,i%8,(i*83%1900)-500,(i*7%400)-240,8)
+   for(const [j,r] of next.entries())for(const q of next.slice(j+1)){
+    assert.ok(q.x+q.w<=r.x||r.x+r.w<=q.x||q.y+q.h<=r.y||r.y+r.h<=q.y)
+   }
+   if(isConnected(next))boxes=next
+ }
 })

@@ -65,6 +65,7 @@ type trayData struct {
 
 type winPanel struct {
 	app           *station
+	mouse         *winMouse
 	hwnd, taskbar uintptr
 	web           *edge.Chromium
 	tray          trayData
@@ -135,6 +136,8 @@ func main() {
 		dialog(err.Error())
 		return
 	}
+	stopMouse := panel.startMouse()
+	defer stopMouse()
 	shutdown := app.start()
 	defer shutdown()
 	panel.run()
@@ -276,8 +279,10 @@ func (p *winPanel) windowProc(hwnd, msg, w, l uintptr) uintptr {
 		if p.web != nil {
 			p.web.NotifyParentWindowPositionChanged()
 		}
-	case 0x007e: // WM_DISPLAYCHANGE
-		p.app.environment(screenSize(), true)
+	case 0x007e, 0x0113: // WM_DISPLAYCHANGE / WM_TIMER
+		if msg == 0x007e || w == 2 {
+			p.refreshMouse()
+		}
 	case 0x02b1: // WM_WTSSESSION_CHANGE
 		switch w {
 		case 7:

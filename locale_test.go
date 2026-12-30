@@ -45,11 +45,11 @@ func TestLanguageSettingKeepsPairingAndSurvivesRestart(t *testing.T) {
 	if v := state(`{"op":"language","language":"zh-Hant"}`); v["locale"] != "zh-Hant" || v["language"] != "zh-Hant" || v["error"] != nil {
 		t.Fatal(v)
 	}
-	if after := a.view(); !after.Online || after.Layout != before.Layout || *after.Peer != *before.Peer || b.view().Locale != "en" {
+	if after := a.view(); !after.Online || after.Desk.Revision != before.Desk.Revision || after.Peers[0] != before.Peers[0] || b.view().Locale != "en" {
 		t.Fatal("language changed the session")
 	}
 	s, err := openStore(a.dir)
-	if err != nil || s.Language != "zh-Hant" || s.Peer.ID != b.id {
+	if err != nil || s.Language != "zh-Hant" || s.Trusted[0].Device.ID != b.id {
 		t.Fatal("lost language or peer", err)
 	}
 	if v := state(`{"op":"language","language":"../../en"}`); v["locale"] != "zh-Hant" || v["error"] != tr("zh-Hant", "invalidLanguage") {

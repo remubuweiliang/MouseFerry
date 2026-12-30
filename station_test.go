@@ -24,7 +24,13 @@ func startLink(t *testing.T, a, b *station) (<-chan struct{}, net.Conn) {
 	client, server := net.Pipe()
 	t.Cleanup(func() { client.Close(); server.Close() })
 	done := make(chan struct{})
-	l, err := a.reserve("192.168.1.11", b.id)
+	var l *link
+	var err error
+	if b.view().Pairing {
+		l, err = a.reservePair("192.168.1.11", b.id)
+	} else {
+		l, err = a.reserve("192.168.1.11", b.id)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,20 +76,20 @@ func pairStations(t *testing.T, a, b *station) {
 	t.Helper()
 	done := propose(t, a, b)
 	if a.view().Code != "" || len(b.view().Code) != 8 {
-		t.Fatal("code must only be shown on Windows initially")
+		t.Fatal("code must only be shown on invited computer initially")
 	}
 	if err := a.verify(a.view().Ticket, b.view().Code); err != nil {
 		t.Fatal(err)
 	}
 	until(t, "approval", func() bool { return b.view().Stage == "approve" && a.view().Stage == "compare" })
-	if a.view().Code != b.view().Code || a.view().Peer != nil || b.view().Peer != nil || b.view().Online {
+	if a.view().Code != b.view().Code || len(a.view().Peers) != 0 || len(b.view().Peers) != 0 || b.view().Online {
 		t.Fatal("trusted before local approval")
 	}
 	if err := b.approve(b.view().Ticket); err != nil {
 		t.Fatal(err)
 	}
 	finished(t, done)
-	if a.view().Peer == nil || b.view().Peer == nil || a.view().Peer.ID != b.id || b.view().Peer.ID != a.id {
+	if len(a.view().Peers) != 1 || len(b.view().Peers) != 1 || a.view().Peers[0].Device.ID != b.id || b.view().Peers[0].Device.ID != a.id {
 		t.Fatal("missing trust", a.view(), b.view())
 	}
 }
@@ -92,14 +98,14 @@ func TestPairingIsOptInAndBothSidesMustApprove(t *testing.T) {
 	a, b := stations(t)
 	done, _ := startLink(t, a, b)
 	finished(t, done)
-	if a.view().Peer != nil || b.view().Peer != nil || b.view().Code != "" {
+	if len(a.view().Peers) != 0 || len(b.view().Peers) != 0 || b.view().Code != "" {
 		t.Fatal("unsolicited pairing")
 	}
 	pairStations(t, a, b)
 	if err := b.openPairing(); err == nil {
 		t.Fatal("overwrote pairing without forgetting")
 	}
-	if err := b.forget(); err != nil || b.view().Peer != nil {
+	if err := b.forget(1); err != nil || len(b.view().Peers) != 0 {
 		t.Fatal("forget", err)
 	}
 	done, _ = startLink(t, a, b)
@@ -126,7 +132,7 @@ func TestRejectWrongCodeStaleApprovalAndCancellation(t *testing.T) {
 		}
 	}
 	finished(t, done)
-	if a.view().Peer != nil || b.view().Peer != nil {
+	if len(a.view().Peers) != 0 || len(b.view().Peers) != 0 {
 		t.Fatal("trusted after wrong code")
 	}
 	done = propose(t, a, b)
@@ -142,7 +148,7 @@ func TestRejectWrongCodeStaleApprovalAndCancellation(t *testing.T) {
 	}
 	b.cancelPairing()
 	finished(t, done)
-	if a.view().Peer != nil || b.view().Peer != nil || b.view().Code != "" {
+	if len(a.view().Peers) != 0 || len(b.view().Peers) != 0 || b.view().Code != "" {
 		t.Fatal("paired despite refusal")
 	}
 }
@@ -185,7 +191,7 @@ func TestRealTLSMouseSessionAndNetworkFailure(t *testing.T) {
 	if a.view().Remote || a.view().Online || a.capture.event(push) {
 		t.Fatal("still captured after link loss")
 	}
-	if a.view().Peer == nil || b.view().Peer == nil {
+	if len(a.view().Peers) == 0 || len(b.view().Peers) == 0 {
 		t.Fatal("lost trusted peer")
 	}
 	// 模拟重新连上，按下暂停必须同时释放控制权并阻止新连接。
@@ -205,8 +211,8 @@ func TestBusyQueueFailsOpen(t *testing.T) {
 	cancelled := false
 	var hidden bool
 	c.cursor = func(h bool, _ point) { hidden = h }
-	c.arm(newPointer(defaultLayout(), size{800, 600}, size{800, 600}), make(chan packet, 1), func() { cancelled = true })
-	push := input{x: 799, y: 106, dx: 10}
+	c.arm(newPointer(exampleBoard(), 1), make(chan packet, 1), func() { cancelled = true })
+	push := input{x: 2559, y: 106, dx: 10}
 	c.event(push)
 	if !c.event(push) || !hidden {
 		t.Fatal("failed to engage")
@@ -256,7 +262,7 @@ func TestForgetAndSuspendAreImmediateDuringPairing(t *testing.T) {
 	done := propose(t, a, b)
 	b.suspend(1, true)
 	finished(t, done)
-	if b.view().Pairing || b.view().Peer != nil || b.view().Code != "" {
+	if b.view().Pairing || len(b.view().Peers) != 0 || b.view().Code != "" {
 		t.Fatal("pairing still pending after lock")
 	}
 	b.suspend(1, false)
@@ -265,31 +271,35 @@ func TestForgetAndSuspendAreImmediateDuringPairing(t *testing.T) {
 	}
 }
 
-func TestScalingPersistsAndReceiverRejectsLayoutChanges(t *testing.T) {
+func TestScalingPersistsAndMemberCannotChangeGroupLayout(t *testing.T) {
 	a, b := stations(t)
-	l := layout{Side: "bottom", Scale: 100, Speed: 175}
-	if b.changeLayout(l) == nil {
-		t.Fatal("receiver changed the layout")
-	}
-	if err := a.changeLayout(l); err != nil {
-		t.Fatal(err)
-	}
 	pairStations(t, a, b)
 	done, _ := startLink(t, a, b)
-	until(t, "online", func() bool { return a.view().Online })
+	until(t, "online", func() bool { return a.view().Online && b.view().Online })
+	v := a.view()
+	u := editBoard(v.Desk)
+	u.Places[1].X = 0
+	u.Places[1].Y = u.Places[0].H
+	u.Speeds[2] = 175
+	if b.changeLayout(u) == nil {
+		t.Fatal("member changed group layout")
+	}
+	if err := a.changeLayout(u); err != nil {
+		t.Fatal(err)
+	}
 	a.capture.cursor = func(bool, point) {}
 	push := input{x: 450, y: 800, dy: 10}
 	if a.capture.event(push) || !a.capture.event(push) {
 		t.Fatal("ignored bottom layout")
 	}
-	if err := a.changeLayout(defaultLayout()); err == nil {
+	if err := a.changeLayout(editBoard(a.view().Desk)); err == nil {
 		t.Fatal("moved seam while sharing")
 	}
-	if err := a.forget(); err != nil {
+	if err := a.forget(2); err != nil {
 		t.Fatal(err)
 	}
 	finished(t, done)
-	if a.capture.event(push) || a.view().Peer != nil || a.view().Remote {
+	if a.capture.event(push) || len(a.view().Peers) != 0 || a.view().Remote {
 		t.Fatal("control not revoked")
 	}
 }
@@ -305,7 +315,7 @@ func TestTrustedManualAddressStillRequiresPinnedPeer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.expected != b.id || l.protocol != controlProtocol || a.view().Peer.IP != "192.168.1.11" {
+	if l.expected != b.id || l.protocol != controlProtocol || a.view().Peers[0].Device.IP != "192.168.1.11" {
 		t.Fatal("manual address bypassed pairing or overwrote verified address")
 	}
 	a.finish(l, nil)
@@ -322,7 +332,7 @@ func TestPairingDeadlineCannotBeReused(t *testing.T) {
 	}
 	a.cancelPairing()
 	finished(t, done)
-	if a.view().Peer != nil || b.view().Peer != nil {
+	if len(a.view().Peers) != 0 || len(b.view().Peers) != 0 {
 		t.Fatal("expired session was trusted")
 	}
 }
@@ -336,7 +346,7 @@ func TestSameNameMacCannotTakeOverPairingOrControl(t *testing.T) {
 	// 两个请求刻意使用相同的主机名和来源地址。
 	second, _ := startLink(t, other, pc)
 	finished(t, second)
-	if v := pc.view(); v.Ticket != shown.Ticket || v.Code != shown.Code || v.Stage != "show" || other.view().Peer != nil {
+	if v := pc.view(); v.Ticket != shown.Ticket || v.Code != shown.Code || v.Stage != "show" || len(other.view().Peers) > 0 {
 		t.Fatal("second request displaced the current pairing")
 	}
 	if err := mac.verify(mac.view().Ticket, shown.Code); err != nil {
@@ -347,11 +357,11 @@ func TestSameNameMacCannotTakeOverPairingOrControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	finished(t, first)
-	if v := pc.view(); v.Peer == nil || v.Peer.ID != mac.id {
+	if v := pc.view(); len(v.Peers) != 1 || v.Peers[0].Device.ID != mac.id {
 		t.Fatal("approved the wrong Mac")
 	}
 	// 即使另一台机器记住了同一台 PC，它也没有被接收端授权。
-	other.Peer = mac.view().Peer
+	other.Trusted = mac.view().Peers
 	denied, _ := startLink(t, other, pc)
 	finished(t, denied)
 	if pc.view().Online || other.view().Online {

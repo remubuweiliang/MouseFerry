@@ -13,7 +13,7 @@ import (
 const (
 	servicePort     = "49836"
 	discoveryPort   = 49837
-	discoveryPrefix = "MouseFerry/1 "
+	discoveryPrefix = "MouseFerry/2 "
 )
 
 func interfaces() []netip.Prefix {
@@ -61,13 +61,13 @@ func (a *station) answer(query string) []byte {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	mode, _ := a.modeLocked()
-	if !a.receiver || a.active != nil {
+	if a.active != nil {
 		return nil
 	}
 	reply := device{ID: a.id}
 	switch {
 	case mode == pairProtocol && query == discoveryPrefix+"?":
-		reply.Name = a.name
+		reply.Name, reply.Platform = a.name, a.platform
 	case mode == controlProtocol && query == discoveryPrefix+a.id:
 	default:
 		return nil
@@ -83,8 +83,16 @@ func (a *station) remember(ip string, data []byte) bool {
 	d.IP, d.Name = ip, cleanName(d.Name)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.Paused || a.closed || a.Peer != nil && a.Peer.ID != d.ID {
+	if !a.available() || a.Guest {
 		return false
+	}
+	for id, v := range a.devices {
+		if time.Since(v.seen) > 8*time.Second {
+			delete(a.devices, id)
+		}
+	}
+	if d.Platform != "macOS" && d.Platform != "Windows" {
+		d.Platform = ""
 	}
 	if _, ok := a.devices[d.ID]; !ok && len(a.devices) >= 64 {
 		return false
@@ -169,59 +177,74 @@ func (a *station) dial(ctx context.Context, l *link, addr string) {
 }
 
 func (a *station) join(ip, id string) error {
-	if a.receiver || !onLAN(ip, interfaces()) {
+	if !onLAN(ip, interfaces()) {
 		return errors.New("invalidIP")
 	}
-	a.mu.Lock()
-	if a.Peer != nil && !a.online && !a.Paused && !a.closed {
-		// 抢在自动重连前试一次用户输入的地址。只有认证通过后才更新持久化地址。
-		a.manualIP = ip
-		a.message = "checkingIP"
-		if a.active != nil {
-			a.active.cancel()
-		} else {
-			a.signal()
-		}
-		a.mu.Unlock()
-		return nil
-	}
-	a.mu.Unlock()
-	l, err := a.reserve(ip, id)
+	l, err := a.reservePair(ip, id)
 	if err != nil {
 		return err
 	}
 	go a.dial(context.Background(), l, net.JoinHostPort(ip, servicePort))
 	return nil
 }
-
-// 配对完成后仅寻找已固定身份的电脑。网络改址后也要重新通过双向认证。
-func (a *station) search(ctx context.Context, bands []netip.Prefix) {
-	a.mu.Lock()
-	mode, pin := a.modeLocked()
-	if mode == "" || a.active != nil {
-		a.mu.Unlock()
-		return
+func (a *station) reconnect(ip string, slot int) error {
+	if !onLAN(ip, interfaces()) {
+		return errors.New("invalidIP")
 	}
-	ip := ""
-	if a.Peer != nil {
-		ip = a.Peer.IP
-		if a.manualIP != "" {
-			ip = a.manualIP
-			a.manualIP = ""
-		} else if d, ok := a.devices[pin]; ok && time.Since(d.seen) < 8*time.Second {
-			ip = d.IP
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.available() && !a.Guest {
+		for _, m := range a.Trusted {
+			if m.Slot != slot {
+				continue
+			}
+			l := a.links[m.Device.ID]
+			if l != nil && l.online {
+				return errors.New("cannotJoin")
+			}
+			a.manual[m.Device.ID] = ip
+			a.message = "checkingIP"
+			if l != nil {
+				l.cancel()
+			} else {
+				a.signal()
+			}
+			return nil
 		}
 	}
-	a.mu.Unlock()
-	if mode == pairProtocol {
-		pin = "?"
+	return errors.New("cannotJoin")
+}
+
+// 每条连接独立验证已保存的对端身份。广播和手填地址只能改变尝试连接的 IP。
+func (a *station) search(ctx context.Context, bands []netip.Prefix) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.available() || a.Guest || time.Now().Before(a.armed) {
+		return
 	}
-	for _, p := range bands {
-		go a.probe(ctx, p, pin)
+	if a.active == nil && len(a.Trusted) < maxMachines-1 {
+		for _, p := range bands {
+			go a.probe(ctx, p, "?")
+		}
 	}
-	if mode == controlProtocol && onLAN(ip, bands) {
-		if l, err := a.reserve(ip, pin); err == nil {
-			go a.dial(ctx, l, net.JoinHostPort(ip, servicePort))
+	for _, m := range a.Trusted {
+		id, ip := m.Device.ID, m.Device.IP
+		if a.links[id] != nil {
+			continue
+		}
+		if a.manual[id] != "" {
+			ip = a.manual[id]
+			delete(a.manual, id)
+		} else if d, ok := a.devices[id]; ok && time.Since(d.seen) < 8*time.Second {
+			ip = d.IP
+		}
+		for _, p := range bands {
+			go a.probe(ctx, p, id)
+		}
+		if onLAN(ip, bands) {
+			if l, err := a.reserveLocked(ip, id, false, false); err == nil {
+				go a.dial(ctx, l, net.JoinHostPort(ip, servicePort))
+			}
 		}
 	}
 }
@@ -262,7 +285,7 @@ func (a *station) network(ctx context.Context) {
 			if len(bands) == 0 {
 				message = "offline"
 			}
-		} else if a.receiver {
+		} else {
 			if tcp == nil {
 				tcp, _ = net.Listen("tcp4", ":"+servicePort)
 				if tcp != nil {
@@ -280,7 +303,8 @@ func (a *station) network(ctx context.Context) {
 			} else if udp == nil {
 				message = "noDiscovery"
 			}
-		} else {
+		}
+		if len(bands) > 0 {
 			a.search(ctx, bands)
 		}
 		a.mu.Lock()

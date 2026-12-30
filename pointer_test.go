@@ -1,10 +1,36 @@
 package main
 
 import (
-	"math"
 	"testing"
 	"time"
 )
+
+func pairPointer(side string, offset, scale, speed int, reverse bool, a, b size) *pointer {
+	d := exampleBoard()
+	d.Rules.Reverse = reverse
+	x, y := 0, 0
+	w, h := 1000, 1000
+	switch side {
+	case "left", "right":
+		h = scale * 10
+		y = (1000-h)/2 + offset*10
+		x = 1000
+		if side == "left" {
+			x = -w
+		}
+	case "top", "bottom":
+		w = scale * 10
+		x = (1000-w)/2 + offset*10
+		y = 1000
+		if side == "top" {
+			y = -h
+		}
+	}
+	d.Tiles[0] = fixtureTile(1, 0, 0, fixtureMonitor("a", 0, 0, a.Width, a.Height, 1000, 1000))
+	d.Tiles[1] = fixtureTile(2, x, y, fixtureMonitor("b", 0, 0, b.Width, b.Height, w, h))
+	d.Tiles[1].Speed = speed
+	return newPointer(d, 1)
+}
 
 func TestFourSeamsMapToFacingEdgeAndBack(t *testing.T) {
 	for _, tc := range []struct {
@@ -18,7 +44,7 @@ func TestFourSeamsMapToFacingEdgeAndBack(t *testing.T) {
 		{"top", input{x: 250, y: 0, dy: -6}, point{500, 1594}, point{250, 10}},
 	} {
 		t.Run(tc.side, func(t *testing.T) {
-			p := newPointer(layout{Side: tc.side, Scale: 100, Speed: 100}, size{1001, 801}, size{2001, 1601})
+			p := pairPointer(tc.side, 0, 100, 100, false, size{1001, 801}, size{2001, 1601})
 			now := time.Now()
 			if p.handle(tc.hit, now).eat {
 				t.Fatal("first edge contact stole a local event")
@@ -40,8 +66,7 @@ func TestFourSeamsMapToFacingEdgeAndBack(t *testing.T) {
 }
 
 func TestOffsetAllowsOnlySharedPart(t *testing.T) {
-	l := layout{Side: "right", Scale: 50, Offset: 25, Speed: 100}
-	p := newPointer(l, size{1201, 801}, size{801, 401})
+	p := pairPointer("right", 25, 50, 100, false, size{1201, 801}, size{801, 401})
 	now := time.Now()
 	hit := input{x: 1200, y: 399, dx: 10}
 	for range 4 {
@@ -61,8 +86,7 @@ func TestOffsetAllowsOnlySharedPart(t *testing.T) {
 }
 
 func TestUnsharedReturnEdgeAndLocalDrag(t *testing.T) {
-	l := layout{Side: "left", Scale: 100, Offset: -50, Speed: 100}
-	p := newPointer(l, size{901, 801}, size{901, 801})
+	p := pairPointer("left", -50, 100, 100, false, size{901, 801}, size{901, 801})
 	now := time.Now()
 	hit := input{x: 0, y: 200, dx: -9, held: true}
 	for range 3 {
@@ -84,7 +108,7 @@ func TestUnsharedReturnEdgeAndLocalDrag(t *testing.T) {
 }
 
 func TestDragClickScrollAndFractionalMotion(t *testing.T) {
-	p := newPointer(layout{Side: "right", Scale: 100, Speed: 50, Reverse: true}, size{901, 801}, size{901, 801})
+	p := pairPointer("right", 0, 100, 50, true, size{901, 801}, size{901, 801})
 	now := time.Now()
 	hit := input{x: 900, y: 100, dx: 12}
 	p.handle(hit, now)
@@ -114,25 +138,17 @@ func TestDragClickScrollAndFractionalMotion(t *testing.T) {
 }
 
 func TestLayoutValidity(t *testing.T) {
-	for _, bad := range []layout{{"x", 0, 100, 100, false}, {"top", 0, 0, 100, false}, {"left", 99, 50, 100, false}, {"bottom", 0, 100, 0, false}} {
-		if bad.valid() {
-			t.Errorf("accepted %+v", bad)
+	for _, r := range []rules{{}, {Push: -3}, {Push: 90}, {Push: 4, Corner: 500}, {Push: 4, Dwell: 2000}} {
+		if r.valid() {
+			t.Fatal("bad guard", r)
 		}
 	}
-	if !defaultLayout().valid() {
-		t.Fatal("defaults")
+	d := exampleBoard()
+	if !d.reachable() {
+		t.Fatal("adjacent screens isolated")
 	}
-	for _, k := range []int{50, 100, 150} {
-		for _, o := range []int{-60, 0, 60} {
-			l := layout{Side: "right", Offset: o, Scale: k, Speed: 100}
-			for i := 0; i <= 1000; i++ {
-				u := float64(i) / 1000
-				if v, ok := l.toPeer(u); ok {
-					if u2, ok := l.toLocal(v); !ok || math.Abs(u-u2) > 1e-9 {
-						t.Fatalf("roundtrip %+v: %g -> %g -> %g", l, u, v, u2)
-					}
-				}
-			}
-		}
+	d.Tiles[1].Place.Y = 800
+	if d.reachable() {
+		t.Fatal("diagonally isolated screen accepted")
 	}
 }

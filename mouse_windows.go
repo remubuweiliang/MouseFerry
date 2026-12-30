@@ -1,0 +1,191 @@
+//go:build windows && (amd64 || arm64)
+
+package main
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"golang.org/x/sys/windows"
+	"math"
+	"runtime"
+	"sync/atomic"
+	"unsafe"
+)
+
+var (
+	getMonitorInfo = user32.NewProc("GetMonitorInfoW")
+	getMonitorDPI  = windows.NewLazySystemDLL("shcore.dll").NewProc("GetDpiForMonitor")
+	enumDisplays   = user32.NewProc("EnumDisplayMonitors")
+	enumCallback   = windows.NewCallback(collectMonitor)
+	getCursorPos   = user32.NewProc("GetCursorPos")
+	setCursorPos   = user32.NewProc("SetCursorPos")
+	callNextHook   = user32.NewProc("CallNextHookEx")
+	postThread     = user32.NewProc("PostThreadMessageW")
+)
+
+type winRect struct{ left, top, right, bottom int32 }
+type monitorInfo struct {
+	size       uint32
+	area, work winRect
+	flags      uint32
+	name       [32]uint16
+}
+
+func collectMonitor(h, dc, rect uintptr, list *[]monitor) uintptr {
+	var info monitorInfo
+	info.size = uint32(unsafe.Sizeof(info))
+	if ok, _, _ := getMonitorInfo.Call(h, uintptr(unsafe.Pointer(&info))); ok == 0 {
+		return 1
+	}
+	r := info.area
+	key := windows.UTF16ToString(info.name[:])
+	m := monitor{Key: fmt.Sprintf("%.10x", sha256.Sum256([]byte(key))), Left: int(r.left), Top: int(r.top), Width: int(r.right - r.left), Height: int(r.bottom - r.top)}
+	if getMonitorDPI.Find() == nil {
+		var x, y uint32
+		if hr, _, _ := getMonitorDPI.Call(h, 2, uintptr(unsafe.Pointer(&x)), uintptr(unsafe.Pointer(&y))); hr == 0 && x >= 30 && x <= 1000 && y >= 30 && y <= 1000 {
+			m.measure(int(math.Round(25.4*float64(m.Width)/float64(x))), int(math.Round(25.4*float64(m.Height)/float64(y))))
+		}
+	}
+	// 过滤镜像驱动报告的重复矩形。
+	for _, other := range *list {
+		if other.Left == m.Left && other.Top == m.Top {
+			return 1
+		}
+	}
+	if m.valid() {
+		*list = append(*list, m)
+	}
+	if len(*list) >= maxDisplays {
+		return 0
+	}
+	return 1
+}
+func winDisplays() []monitor {
+	var list []monitor
+	enumDisplays.Call(0, 0, enumCallback, uintptr(unsafe.Pointer(&list)))
+	runtime.KeepAlive(&list)
+	if len(list) == 0 {
+		return single(screenSize())
+	}
+	return list
+}
+
+type mouseHookEvent struct {
+	x, y               int32
+	data, flags, stamp uint32
+	extra              uintptr
+}
+
+const (
+	mouseArm    = 0x8010
+	mousePark   = 0x8011
+	mouseReturn = 0x8012
+)
+
+type winMouse struct {
+	app     *station
+	thread  uintptr
+	hook    uintptr
+	source  winSource
+	failed  atomic.Bool
+	warping bool
+}
+
+func (m *winMouse) post(msg uint32, x, y int) {
+	postThread.Call(m.thread, uintptr(msg), uintptr(x), uintptr(y))
+}
+func (m *winMouse) callback(code, msg uintptr, ev *mouseHookEvent) uintptr {
+	if int32(code) >= 0 && ev != nil && ev.flags&3 == 0 && !m.warping {
+		var pos struct{ x, y int32 }
+		if ok, _, _ := getCursorPos.Call(uintptr(unsafe.Pointer(&pos))); ok != 0 {
+			e, ok := m.source.decode(uint32(msg), point{int(ev.x), int(ev.y)}, point{int(pos.x), int(pos.y)}, ev.data, ev.flags)
+			if ok && m.app.capture.event(e) {
+				return 1
+			}
+		}
+	}
+	v, _, _ := callNextHook.Call(0, code, msg, uintptr(unsafe.Pointer(ev)))
+	return v
+}
+
+// 独立消息线程保持系统回调短小，避免 WebView 渲染、网络 I/O 或磁盘写入拖慢鼠标。
+func (m *winMouse) run(ready, stopped chan struct{}) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer close(stopped)
+	getMessage := user32.NewProc("GetMessageW")
+	var event winMessage
+	user32.NewProc("PeekMessageW").Call(uintptr(unsafe.Pointer(&event)), 0, 0, 0, 0)
+	m.thread = uintptr(windows.GetCurrentThreadId())
+	callback := windows.NewCallback(m.callback)
+	module, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
+	unhook := func() {
+		if m.hook != 0 {
+			user32.NewProc("UnhookWindowsHookEx").Call(m.hook)
+			m.hook = 0
+		}
+		m.source = winSource{}
+	}
+	defer unhook()
+	close(ready)
+	for {
+		r, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&event)), 0, 0, 0)
+		if int32(r) <= 0 {
+			return
+		}
+		switch event.Message {
+		case mouseArm:
+			if event.W == 0 {
+				unhook()
+				m.failed.Store(false)
+			} else if m.hook == 0 {
+				m.hook, _, _ = user32.NewProc("SetWindowsHookExW").Call(14, callback, module, 0)
+				m.failed.Store(m.hook == 0)
+			}
+		case mousePark, mouseReturn:
+			m.warping = true
+			setCursorPos.Call(event.W, event.L)
+			if event.Message == mousePark {
+				user32.NewProc("SetCursor").Call(0)
+			}
+			m.warping = false
+			m.source.last = point{}
+		}
+	}
+}
+func (p *winPanel) startMouse() func() {
+	m := &winMouse{app: p.app}
+	ready, stopped := make(chan struct{}), make(chan struct{})
+	go m.run(ready, stopped)
+	<-ready
+	p.mouse = m
+	p.app.capture.cursor = func(hide bool, pt point) {
+		msg := uint32(mouseReturn)
+		if hide {
+			msg = mousePark
+		}
+		m.post(msg, pt.x, pt.y)
+	}
+	p.refreshMouse()
+	user32.NewProc("SetTimer").Call(p.hwnd, 2, 1000, 0)
+	return func() {
+		user32.NewProc("KillTimer").Call(p.hwnd, 2)
+		m.post(0x0012, 0, 0)
+		<-stopped
+	}
+}
+func (p *winPanel) refreshMouse() {
+	if p.mouse == nil {
+		return
+	}
+	a := p.app
+	a.mu.Lock()
+	enabled := len(a.Trusted) > 0 && a.available()
+	a.mu.Unlock()
+	if enabled {
+		p.mouse.post(mouseArm, 1, 0)
+	} else {
+		p.mouse.post(mouseArm, 0, 0)
+	}
+	a.displaysChanged(winDisplays(), !p.mouse.failed.Load())
+}

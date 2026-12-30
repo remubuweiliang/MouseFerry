@@ -10,19 +10,20 @@ import (
 )
 
 type request struct {
-	Language *string `json:"language"`
-	Op       string  `json:"op"`
-	IP       string  `json:"ip"`
-	ID       string  `json:"id"`
-	Code     string  `json:"code"`
-	Ticket   string  `json:"ticket"`
-	Layout   layout  `json:"layout"`
+	Language *string    `json:"language"`
+	Op       string     `json:"op"`
+	IP       string     `json:"ip"`
+	ID       string     `json:"id"`
+	Code     string     `json:"code"`
+	Ticket   string     `json:"ticket"`
+	Slot     int        `json:"slot"`
+	Layout   layoutEdit `json:"layout"`
 }
 
 func (a *station) dispatch(raw string) string {
 	var r request
 	var err error
-	if len(raw) > 2048 || json.Unmarshal([]byte(raw), &r) != nil {
+	if len(raw) > 32768 || json.Unmarshal([]byte(raw), &r) != nil {
 		err = errors.New("badRequest")
 	} else {
 		switch r.Op {
@@ -39,12 +40,14 @@ func (a *station) dispatch(raw string) string {
 			a.cancelPairing()
 		case "join":
 			err = a.join(r.IP, r.ID)
+		case "reconnect":
+			err = a.reconnect(r.IP, r.Slot)
 		case "verify":
 			err = a.verify(r.Ticket, r.Code)
 		case "approve":
 			err = a.approve(r.Ticket)
 		case "forget":
-			err = a.forget()
+			err = a.forget(r.Slot)
 		case "language":
 			if r.Language == nil {
 				err = errors.New("invalidLanguage")
@@ -88,14 +91,14 @@ func wheelDelta(continuous bool, lines, pixels int) int {
 	return min(32767, max(-32767, delta))
 }
 
-func desktop(dir string, receiver bool, screen size) (*station, error) {
+func desktop(dir string, windows bool, screen size) (*station, error) {
 	s, err := openStore(filepath.Join(dir, "MouseFerry"))
 	if err != nil {
 		return nil, err
 	}
 	name, _ := os.Hostname()
 	name = strings.TrimSuffix(name, ".local")
-	return newStation(s, receiver, cleanName(name), screen), nil
+	return newStation(s, windows, cleanName(name), screen), nil
 }
 
 func (a *station) start() func() {

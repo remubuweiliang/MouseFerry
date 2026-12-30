@@ -29,14 +29,14 @@ func TestDirectedBroadcastAndLANFilter(t *testing.T) {
 func TestDiscoveryIsScopedAndDoesNotTrustAddressesInData(t *testing.T) {
 	a, b := stations(t)
 	other := testStore(t)
-	if b.answer("MouseFerry/1 ?") != nil {
+	if b.answer("MouseFerry/2 ?") != nil {
 		t.Fatal("announced an idle PC")
 	}
 	if err := b.openPairing(); err != nil {
 		t.Fatal(err)
 	}
-	data := b.answer("MouseFerry/1 ?")
-	if data == nil || b.answer("nonsense") != nil || b.answer("MouseFerry/1 "+other.id) != nil {
+	data := b.answer("MouseFerry/2 ?")
+	if data == nil || b.answer("nonsense") != nil || b.answer("MouseFerry/2 "+other.id) != nil {
 		t.Fatal("unsolicited discovery response")
 	}
 	if !a.remember("192.168.1.11", data) || len(a.view().Devices) != 1 {
@@ -54,13 +54,13 @@ func TestDiscoveryIsScopedAndDoesNotTrustAddressesInData(t *testing.T) {
 		t.Fatal("short identity")
 	}
 	pairStations(t, a, b)
-	if b.answer("MouseFerry/1 ?") != nil || b.answer("MouseFerry/1 "+other.id) != nil || b.answer("MouseFerry/1 "+b.id) == nil {
+	if b.answer("MouseFerry/2 ?") != nil || b.answer("MouseFerry/2 "+other.id) != nil || b.answer("MouseFerry/2 "+b.id) == nil {
 		t.Fatal("trusted peer not isolated")
 	}
-	if a.remember("192.168.1.26", []byte(`{"id":"`+other.id+`","name":"Office PC"}`)) {
+	if !a.remember("192.168.1.26", []byte(`{"id":"`+other.id+`","name":"Office PC"}`)) || a.view().Peers[0].Device.ID != b.id {
 		t.Fatal("accepted other device as reconnect target")
 	}
-	if err := b.pause(true); err != nil || b.answer("MouseFerry/1 "+b.id) != nil {
+	if err := b.pause(true); err != nil || b.answer("MouseFerry/2 "+b.id) != nil {
 		t.Fatal("paused discovery", err)
 	}
 }

@@ -22,6 +22,63 @@ static CFMachPortRef tap;
 static CFRunLoopSourceRef source;
 static EventHotKeyRef shortcut;
 static bool hidden;
+static const int64_t injectedTag = 0x4d6f757365467279;
+
+int mf_displays(MFDisplay *out, int capacity) {
+    CGDirectDisplayID ids[32];
+    uint32_t count = 0;
+    if (CGGetActiveDisplayList(32, ids, &count) != kCGErrorSuccess) return 0;
+    int n = 0;
+    for (uint32_t i = 0; i < count && n < capacity; i++) {
+        CGDirectDisplayID id = ids[i];
+        if (CGDisplayMirrorsDisplay(id) != kCGNullDirectDisplay) continue;
+        CGRect r = CGDisplayBounds(id);
+        CGSize mm = CGDisplayScreenSize(id);
+        out[n++] = (MFDisplay){(int)r.origin.x,(int)r.origin.y,(int)r.size.width,(int)r.size.height,
+            (int)lround(mm.width),(int)lround(mm.height),CGDisplayVendorNumber(id),
+            CGDisplayModelNumber(id),CGDisplaySerialNumber(id),CGDisplayUnitNumber(id)};
+    }
+    return n;
+}
+
+double mf_double_click(void) { return [NSEvent doubleClickInterval]; }
+
+// 私有事件源和标记用于阻止本机接收的移动再次转发。
+int mf_post(int kind, int button, int x, int y, int clicks, int vertical, int horizontal) {
+    @autoreleasepool {
+        static CGEventSourceRef source;
+        if (!source) {
+            source = CGEventSourceCreate(kCGEventSourceStatePrivate);
+            if (!source) return 0;
+            CGEventSourceSetLocalEventsSuppressionInterval(source, 0);
+            CGEventSourceSetUserData(source, injectedTag);
+        }
+        CGEventRef event = NULL;
+        if (kind == 4) {
+            event = CGEventCreateScrollWheelEvent2(source, kCGScrollEventUnitPixel, 2, vertical, horizontal, 0);
+            if (event) CGEventSetLocation(event, CGPointMake(x,y));
+        } else {
+            static const CGEventType types[][3] = {
+                {kCGEventMouseMoved, kCGEventMouseMoved, kCGEventMouseMoved},
+                {kCGEventLeftMouseDown, kCGEventRightMouseDown, kCGEventOtherMouseDown},
+                {kCGEventLeftMouseUp, kCGEventRightMouseUp, kCGEventOtherMouseUp},
+                {kCGEventLeftMouseDragged, kCGEventRightMouseDragged, kCGEventOtherMouseDragged}
+            };
+            if (kind < 0 || kind > 3 || button < 0 || button > 4) return 0;
+            event = CGEventCreateMouseEvent(source, types[kind][MIN(button,2)], CGPointMake(x,y), (CGMouseButton)button);
+            if (event && kind) {
+                CGEventSetIntegerValueField(event, kCGMouseEventButtonNumber, button);
+                CGEventSetIntegerValueField(event, kCGMouseEventClickState, clicks);
+            }
+        }
+        if (!event) return 0;
+        CGEventSetIntegerValueField(event,kCGEventSourceUserData,injectedTag);
+        CGEventPost(kCGHIDEventTap, event);
+        CFRelease(event);
+        return 1;
+    }
+}
+
 
 void mf_screen(int *w, int *h) {
     CGRect frame = CGDisplayBounds(CGMainDisplayID());
@@ -43,13 +100,11 @@ void mf_cursor(int hide, int x, int y) {
 
 static CGEventRef mouseEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e, void *ctx) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-        int w, h;
-        mf_screen(&w, &h);
-        mfEnvironment(w, h, 0);
+        mfEnvironment(0);
         if (tap && type == kCGEventTapDisabledByTimeout) CGEventTapEnable(tap, true);
         return e;
     }
-    if (!e) return e;
+    if (!e || CGEventGetIntegerValueField(e,kCGEventSourceUserData) == injectedTag) return e;
     CGPoint p = CGEventGetLocation(e);
     int button = 0, down = 0, drag = 0, dx = 0, dy = 0;
     int lx = 0, ly = 0, px = 0, py = 0, precise = 0;
@@ -149,14 +204,12 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
     bool ready = AXIsProcessTrusted();
     if (mfNeedsTap() && ready) ready = installTap();
     else stopTap();
-    int w, h;
-    mf_screen(&w, &h);
-    mfEnvironment(w, h, ready);
+    mfEnvironment(ready);
     [self refreshMenus];
     int state = mfMenuState();
     self.pauseItem.title = state == 1 ? label(@"resume") : label(@"pause");
-    NSArray *icons = @[@"cursorarrow", @"pause.circle", @"cursorarrow.motionlines", @"cursorarrow.rays"];
-    NSArray *labels = @[@"waiting", @"paused", @"controlling", @"connected"];
+    NSArray *icons = @[@"cursorarrow", @"pause.circle", @"cursorarrow.motionlines", @"cursorarrow.rays", @"hand.point.up.left"];
+    NSArray *labels = @[@"waiting", @"paused", @"controlling", @"connected", @"receiving"];
     self.status.button.image = [NSImage imageWithSystemSymbolName:icons[state] accessibilityDescription:@"MouseFerry"];
     self.status.button.toolTip = [@"MouseFerry · " stringByAppendingString:label(labels[state])];
 }

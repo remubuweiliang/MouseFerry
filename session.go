@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"net"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -15,7 +16,7 @@ func (a *station) accept(raw net.Conn, ip string) {
 	defer raw.Close()
 	a.mu.Lock()
 	mode, pin := a.modeLocked()
-	busy := a.active != nil
+	busy := mode == pairProtocol && a.active != nil || mode == controlProtocol && a.links[pin] != nil
 	a.mu.Unlock()
 	if mode == "" || busy {
 		return
@@ -26,7 +27,14 @@ func (a *station) accept(raw net.Conn, ip string) {
 		return
 	}
 	id := peerID(c.ConnectionState())
-	l, err := a.reserve(ip, id)
+	a.mu.Lock()
+	current, pinned := a.modeLocked()
+	if mode != current || pin != pinned {
+		a.mu.Unlock()
+		return
+	}
+	l, err := a.reserveLocked(ip, id, mode == pairProtocol, true)
+	a.mu.Unlock()
 	if err != nil {
 		return
 	}
@@ -62,26 +70,30 @@ func (a *station) connect(raw net.Conn, l *link) {
 func (a *station) finish(l *link, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.active != l {
+	failed := err != nil && l.ctx.Err() == nil
+	l.cancel()
+	close(l.finished)
+	if l.protocol == pairProtocol {
+		if a.active == l {
+			a.active = nil
+			if failed {
+				a.message = "pairFailed"
+			}
+			a.signal()
+		}
 		return
 	}
-	wasOnline := a.online
-	if err != nil && l.ctx.Err() == nil {
-		if l.protocol == pairProtocol {
-			a.message = "pairFailed"
-		} else if wasOnline {
-			a.message = "linkLost"
-		} else if !a.receiver {
-			a.message = "linkFailed"
-		}
+	if a.links[l.expected] != l {
+		return
 	}
-	a.online = false
-	a.receiving.Store(false)
-	a.capture.disarm()
-	l.cancel()
-	a.active = nil
-	close(l.finished)
-	if l.protocol == pairProtocol || a.manualIP != "" {
+	delete(a.links, l.expected)
+	if l.online {
+		if failed {
+			a.message = "linkLost"
+		}
+		a.rebuildLocked()
+	}
+	if a.manual[l.expected] != "" {
 		a.signal()
 	}
 }
@@ -102,11 +114,11 @@ func cleanName(name string) string {
 func (a *station) runSession(c *tls.Conn, l *link, id string) error {
 	w := newWire(c)
 	a.mu.Lock()
-	local := a.local
+	local, ready := a.monitors, a.ready
 	a.mu.Unlock()
-	hello := packet{Type: "hello", Name: a.name, Screen: &local}
+	hello := packet{Type: "hello", Name: a.name, Displays: local, Ready: ready, Platform: a.platform}
 	// TLS 1.3 客户端握手返回时，对端可能还在验证客户端身份。先等接收端确认。
-	if a.receiver {
+	if l.incoming {
 		if err := w.write(hello); err != nil {
 			return err
 		}
@@ -115,15 +127,15 @@ func (a *station) runSession(c *tls.Conn, l *link, id string) error {
 	if err != nil {
 		return err
 	}
-	if who.Screen == nil || !who.Screen.valid() {
+	if !validMonitors(who.Displays) || who.Platform != "macOS" && who.Platform != "Windows" {
 		return errors.New("屏幕信息无效")
 	}
-	if !a.receiver {
+	if !l.incoming {
 		if err := w.write(hello); err != nil {
 			return err
 		}
 	}
-	peer := device{ID: id, Name: cleanName(who.Name), IP: l.ip}
+	peer := device{ID: id, Name: cleanName(who.Name), IP: l.ip, Platform: who.Platform}
 	if l.protocol == pairProtocol {
 		code, err := pairCode(c)
 		if err != nil {
@@ -131,7 +143,7 @@ func (a *station) runSession(c *tls.Conn, l *link, id string) error {
 		}
 		return a.pair(l, w, peer, code)
 	}
-	return a.share(l, w, peer, *who.Screen)
+	return a.share(l, w, peer, who)
 }
 
 func (a *station) pair(l *link, w *wire, peer device, code string) error {
@@ -143,7 +155,7 @@ func (a *station) pair(l *link, w *wire, peer device, code string) error {
 		return l.ctx.Err()
 	}
 	l.code, l.name, l.deadline = code, peer.Name, deadline
-	if a.receiver {
+	if l.incoming {
 		l.stage = "show"
 		a.armed = time.Time{}
 	} else {
@@ -167,7 +179,7 @@ func (a *station) pair(l *link, w *wire, peer device, code string) error {
 			}
 		}
 	}()
-	if a.receiver {
+	if l.incoming {
 		if <-events != "match" {
 			return errors.New("主控端未验证")
 		}
@@ -182,7 +194,7 @@ func (a *station) pair(l *link, w *wire, peer device, code string) error {
 	case <-l.ctx.Done():
 		return l.ctx.Err()
 	}
-	if !a.receiver {
+	if !l.incoming {
 		if err := w.write(packet{Type: "match"}); err != nil {
 			return err
 		}
@@ -192,58 +204,66 @@ func (a *station) pair(l *link, w *wire, peer device, code string) error {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if l.ctx.Err() != nil || time.Now().After(deadline) || a.Peer != nil || a.Paused {
+	if l.ctx.Err() != nil || time.Now().After(deadline) || a.active != l || a.Paused || a.Guest || a.find(peer.ID) >= 0 || len(a.Trusted) >= maxMachines-1 || l.incoming && len(a.Trusted) > 0 {
 		return errors.New("配对已失效")
 	}
 	cfg := a.settings
-	cfg.Peer = &peer
+	cfg.Upgrade = false
+	slot := cfg.nextSlot()
+	if l.incoming {
+		slot = 1
+		cfg.Guest = true
+	}
+	cfg.Trusted = append(slices.Clone(cfg.Trusted), member{Device: peer, Slot: slot, Speed: 100})
 	if err := a.save(cfg); err != nil {
 		return err
 	}
 	a.message = ""
-	clear(a.devices)
-	if a.receiver {
+	delete(a.devices, peer.ID)
+	a.rebuildLocked()
+	if l.incoming {
 		return w.write(packet{Type: "accepted"})
 	}
 	return nil
 }
 
-func (a *station) share(l *link, w *wire, peer device, screen size) error {
+func (a *station) share(l *link, w *wire, peer device, hello packet) error {
 	a.mu.Lock()
-	if l.ctx.Err() != nil || a.Peer == nil || a.Peer.ID != peer.ID || a.Paused {
+	i := a.find(peer.ID)
+	if l.ctx.Err() != nil || i < 0 || a.links[peer.ID] != l || !a.available() {
 		a.mu.Unlock()
 		return errors.New("已取消连接")
 	}
-	a.other = screen
 	a.message = ""
-	if *a.Peer != peer {
+	if a.Trusted[i].Device != peer {
 		cfg := a.settings
-		cfg.Peer = &peer
+		cfg.Trusted = slices.Clone(cfg.Trusted)
+		cfg.Trusted[i].Device = peer
 		if a.save(cfg) != nil {
 			a.message = "addressSaveError"
 		}
 	}
-	a.online = true
-	local := a.local
-	if a.receiver {
-		a.mu.Unlock()
-		dst := target{screen: local, send: a.inject}
-		defer dst.release()
-		return w.stream(nil, func(p packet) error {
-			if err := l.ctx.Err(); err != nil {
-				return err
-			}
-			if err := dst.apply(p); err != nil {
-				return err
-			}
-			a.receiving.Store(dst.active)
-			return nil
-		}, 2200*time.Millisecond)
-	}
-	out := make(chan packet, 256)
-	if a.ready {
-		a.capture.arm(newPointer(a.Layout, local, screen), out, l.cancel)
+	l.ready, l.monitors = hello.Ready, hello.Displays
+	if !a.Guest {
+		l.online = true
+		a.rebuildLocked()
 	}
 	a.mu.Unlock()
-	return w.stream(out, nil, 2200*time.Millisecond)
+	return w.stream(l.out, func(p packet) error {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if l.ctx.Err() != nil || a.links[peer.ID] != l || !a.available() {
+			return errors.New("已断开连接")
+		}
+		if a.Guest {
+			if p.Type == "board" {
+				return a.installBoardLocked(l, p)
+			}
+			if !l.online {
+				return errors.New("未收到布局")
+			}
+			return a.receiveLocked(p)
+		}
+		return a.routeLocked(l.slot, p)
+	}, 2200*time.Millisecond)
 }

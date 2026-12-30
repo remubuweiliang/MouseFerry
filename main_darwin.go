@@ -11,9 +11,13 @@ package main
 import "C"
 
 import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
+	"time"
 	"unsafe"
 )
 
@@ -38,6 +42,19 @@ func main() {
 		return
 	}
 	mac.systemLocale = lang
+	mac.displaysChanged(macDisplays(), false)
+	var translator macSource
+	interval := time.Duration(float64(C.mf_double_click()) * float64(time.Second))
+	mac.inject = func(seq []mouseInput) error {
+		origin, extent := mac.dst.origin, mac.dst.screen
+		for _, raw := range seq {
+			e := translator.translate(raw, origin, extent, time.Now(), interval)
+			if C.mf_post(C.int(e.kind), C.int(e.button), C.int(e.x), C.int(e.y), C.int(e.clicks), C.int(e.vertical), C.int(e.horizontal)) == 0 {
+				return errors.New("macOS 鼠标事件创建失败")
+			}
+		}
+		return nil
+	}
 	mac.capture.cursor = func(hide bool, p point) {
 		C.mf_cursor(flag(hide), C.int(p.x), C.int(p.y))
 	}
@@ -69,14 +86,27 @@ func mfText(key *C.char) *C.char { return C.CString(mac.localize(C.GoString(key)
 //export mfRequest
 func mfRequest(raw *C.char) *C.char { return C.CString(mac.dispatch(C.GoString(raw))) }
 
+func macDisplays() []monitor {
+	var info [maxDisplays]C.MFDisplay
+	n := int(C.mf_displays(&info[0], C.int(len(info))))
+	ms := make([]monitor, 0, n)
+	for _, v := range info[:n] {
+		key := fmt.Sprintf("%d/%d/%d/%d", v.vendor, v.model, v.serial, v.unit)
+		m := monitor{Key: fmt.Sprintf("%.10x", sha256.Sum256([]byte(key))), Left: int(v.x), Top: int(v.y), Width: int(v.w), Height: int(v.h)}
+		m.measure(int(v.mmw), int(v.mmh))
+		ms = append(ms, m)
+	}
+	return ms
+}
+
 //export mfEnvironment
-func mfEnvironment(w, h, available C.int) { mac.environment(size{int(w), int(h)}, available != 0) }
+func mfEnvironment(available C.int) { mac.displaysChanged(macDisplays(), available != 0) }
 
 //export mfNeedsTap
 func mfNeedsTap() C.int {
 	mac.mu.Lock()
 	defer mac.mu.Unlock()
-	return flag(mac.Peer != nil && !mac.Paused && mac.suspended == 0 && !mac.closed)
+	return flag(len(mac.Trusted) > 0 && !mac.Paused && mac.suspended == 0 && !mac.closed)
 }
 
 //export mfSuspend
@@ -107,6 +137,8 @@ func mfMenuState() C.int {
 	switch {
 	case v.Paused:
 		return 1
+	case v.Receiving:
+		return 4
 	case v.Remote:
 		return 2
 	case v.Online && v.Ready:

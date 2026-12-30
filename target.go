@@ -11,10 +11,12 @@ type mouseInput struct {
 	Extra             uintptr
 }
 type target struct {
-	screen  size
-	send    func([]mouseInput) error
-	active  bool
-	buttons uint8
+	screen   size
+	origin   point
+	monitors []monitor
+	send     func([]mouseInput) error
+	active   bool
+	buttons  uint8
 }
 
 // 使用像素中心，避免 4K 屏幕右、下边缘的取整偏差。
@@ -39,20 +41,41 @@ func buttonEvents(events []mouseInput, from, to uint8) []mouseInput {
 }
 
 func (t *target) move(x, y int) mouseInput {
-	return mouseInput{Flags: 0x8001, DX: absolute(x, t.screen.Width), DY: absolute(y, t.screen.Height)}
+	flags := uint32(0x8001)
+	if len(t.monitors) > 1 || t.origin != (point{}) {
+		flags |= 0x4000
+	}
+	return mouseInput{Flags: flags, DX: absolute(x-t.origin.x, t.screen.Width), DY: absolute(y-t.origin.y, t.screen.Height)}
 }
 
+func validMouse(p packet) bool {
+	return p.Buttons <= 31 && p.WheelX >= -32767 && p.WheelX <= 32767 && p.WheelY >= -32767 && p.WheelY <= 32767 &&
+		(p.Type == "enter" && p.Buttons == 0 && p.WheelX == 0 && p.WheelY == 0 || p.Type == "pointer")
+}
+func (t *target) contains(x, y int) bool {
+	if len(t.monitors) == 0 {
+		return x >= 0 && x < t.screen.Width && y >= 0 && y < t.screen.Height
+	}
+	for _, m := range t.monitors {
+		if m.contains(x, y) {
+			return true
+		}
+	}
+	return false
+}
 func (t *target) apply(p packet) error {
 	if p.Type == "leave" && t.active {
 		if err := t.release(); err != nil {
 			return err
 		}
-		// 回到 Mac 时收起第二个箭头。避免全局隐藏 Windows 指针，保留本地鼠标控制。
+		// 收起第二个箭头，不改变系统光标主题。
+		if len(t.monitors) > 0 {
+			m := t.monitors[0]
+			return t.send([]mouseInput{t.move(m.Left+m.Width-1, m.Top+m.Height/2)})
+		}
 		return t.send([]mouseInput{t.move(t.screen.Width-1, t.screen.Height/2)})
 	}
-	if !(p.Type == "enter" && !t.active && p.Buttons == 0 && p.WheelX == 0 && p.WheelY == 0 || p.Type == "pointer" && t.active) ||
-		p.X < 0 || p.X >= t.screen.Width || p.Y < 0 || p.Y >= t.screen.Height || p.Buttons > 31 ||
-		p.WheelX < -32767 || p.WheelX > 32767 || p.WheelY < -32767 || p.WheelY > 32767 {
+	if !validMouse(p) || t.active != (p.Type == "pointer") || !t.contains(p.X, p.Y) {
 		return errors.New("无效的鼠标事件")
 	}
 	seq := make([]mouseInput, 1, 8)
