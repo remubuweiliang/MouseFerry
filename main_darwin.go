@@ -13,6 +13,7 @@ import "C"
 import (
 	"os"
 	"runtime"
+	"strings"
 	"unsafe"
 )
 
@@ -21,6 +22,9 @@ var mac *station
 func init() { runtime.LockOSThread() }
 
 func main() {
+	preferences := C.mf_languages()
+	lang := selectLanguage(strings.Split(C.GoString(preferences), ",")...)
+	C.free(unsafe.Pointer(preferences))
 	dir, err := os.UserConfigDir()
 	var w, h C.int
 	C.mf_screen(&w, &h)
@@ -28,11 +32,12 @@ func main() {
 		mac, err = desktop(dir, false, size{int(w), int(h)})
 	}
 	if err != nil {
-		text := C.CString("无法打开 MouseFerry 设置。请检查 ~/Library/Application Support/MouseFerry。")
+		text := C.CString(tr(lang, "macStartError"))
 		defer C.free(unsafe.Pointer(text))
 		C.mf_error(text)
 		return
 	}
+	mac.systemLocale = lang
 	mac.capture.cursor = func(hide bool, p point) {
 		C.mf_cursor(flag(hide), C.int(p.x), C.int(p.y))
 	}
@@ -57,6 +62,9 @@ func mfMouse(x, y, dx, dy, button, down, drag, precise, lx, ly, px, py C.int) C.
 		wheelX: -wheelDelta(precise != 0, int(lx), int(px)), wheelY: wheelDelta(precise != 0, int(ly), int(py)),
 	}))
 }
+
+//export mfText
+func mfText(key *C.char) *C.char { return C.CString(mac.localize(C.GoString(key))) }
 
 //export mfRequest
 func mfRequest(raw *C.char) *C.char { return C.CString(mac.dispatch(C.GoString(raw))) }

@@ -68,11 +68,11 @@ func (a *station) finish(l *link, err error) {
 	wasOnline := a.online
 	if err != nil && l.ctx.Err() == nil {
 		if l.protocol == pairProtocol {
-			a.message = "配对未完成，请确认对方已开启配对并重试"
+			a.message = "pairFailed"
 		} else if wasOnline {
-			a.message = "连接已中断，正在等待重新连接"
+			a.message = "linkLost"
 		} else if !a.receiver {
-			a.message = "暂时无法连接，请检查 Windows 端和网络"
+			a.message = "linkFailed"
 		}
 	}
 	a.online = false
@@ -220,7 +220,7 @@ func (a *station) share(l *link, w *wire, peer device, screen size) error {
 		cfg := a.settings
 		cfg.Peer = &peer
 		if a.save(cfg) != nil {
-			a.message = "连接正常，但未能保存新地址"
+			a.message = "addressSaveError"
 		}
 	}
 	a.online = true

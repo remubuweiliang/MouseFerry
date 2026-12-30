@@ -5,6 +5,19 @@
 #import "mac_darwin.h"
 #import "_cgo_export.h"
 
+char *mf_languages(void) {
+    @autoreleasepool {
+        return strdup([[NSLocale.preferredLanguages componentsJoinedByString:@","] UTF8String]);
+    }
+}
+
+static NSString *label(NSString *key) {
+    char *value = mfText((char *)key.UTF8String);
+    NSString *text = [NSString stringWithUTF8String:value];
+    free(value);
+    return text;
+}
+
 static CFMachPortRef tap;
 static CFRunLoopSourceRef source;
 static EventHotKeyRef shortcut;
@@ -111,6 +124,7 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
 @property (strong) WKWebView *web;
 @property (strong) NSMenuItem *pauseItem;
 @property (copy) NSString *html;
+@property (copy) NSString *language;
 @end
 
 @implementation MFDelegate
@@ -138,12 +152,13 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
     int w, h;
     mf_screen(&w, &h);
     mfEnvironment(w, h, ready);
+    [self refreshMenus];
     int state = mfMenuState();
-    self.pauseItem.title = state == 1 ? @"继续共享" : @"暂停共享";
+    self.pauseItem.title = state == 1 ? label(@"resume") : label(@"pause");
     NSArray *icons = @[@"cursorarrow", @"pause.circle", @"cursorarrow.motionlines", @"cursorarrow.rays"];
-    NSArray *labels = @[@"等待连接", @"已暂停", @"正在控制 Windows", @"已连接"];
+    NSArray *labels = @[@"waiting", @"paused", @"controlling", @"connected"];
     self.status.button.image = [NSImage imageWithSystemSymbolName:icons[state] accessibilityDescription:@"MouseFerry"];
-    self.status.button.toolTip = [@"MouseFerry · " stringByAppendingString:labels[state]];
+    self.status.button.toolTip = [@"MouseFerry · " stringByAppendingString:label(labels[state])];
 }
 - (void)systemChanged:(NSNotification *)n {
     NSString *name = n.name;
@@ -179,31 +194,37 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
     free(reply);
     [self.web evaluateJavaScript:script completionHandler:nil];
 }
-- (void)applicationDidFinishLaunching:(NSNotification *)n {
+- (void)refreshMenus {
+    NSString *language = label(@"languageName");
+    if ([self.language isEqual:language]) return;
+    self.language = language;
     NSMenu *bar = [NSMenu new];
     NSMenu *app = [NSMenu new];
-    [app addItemWithTitle:@"显示 MouseFerry" action:@selector(show:) keyEquivalent:@"0"].target = self;
-    [app addItemWithTitle:@"关闭窗口" action:@selector(performClose:) keyEquivalent:@"w"];
-    [app addItemWithTitle:@"隐藏 MouseFerry" action:@selector(hide:) keyEquivalent:@"h"];
+    [app addItemWithTitle:label(@"showApp") action:@selector(show:) keyEquivalent:@"0"].target = self;
+    [app addItemWithTitle:label(@"closeWindow") action:@selector(performClose:) keyEquivalent:@"w"];
+    [app addItemWithTitle:label(@"hideApp") action:@selector(hide:) keyEquivalent:@"h"];
     [app addItem:[NSMenuItem separatorItem]];
-    [app addItemWithTitle:@"退出 MouseFerry" action:@selector(terminate:) keyEquivalent:@"q"];
+    [app addItemWithTitle:label(@"quit") action:@selector(terminate:) keyEquivalent:@"q"];
     [bar addItemWithTitle:@"MouseFerry" action:NULL keyEquivalent:@""].submenu = app;
-    NSMenu *edit = [[NSMenu alloc] initWithTitle:@"编辑"];
-    [edit addItemWithTitle:@"剪切" action:@selector(cut:) keyEquivalent:@"x"];
-    [edit addItemWithTitle:@"复制" action:@selector(copy:) keyEquivalent:@"c"];
-    [edit addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
-    [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
-    [bar addItemWithTitle:@"编辑" action:NULL keyEquivalent:@""].submenu = edit;
+    NSMenu *edit = [[NSMenu alloc] initWithTitle:label(@"edit")];
+    [edit addItemWithTitle:label(@"cut") action:@selector(cut:) keyEquivalent:@"x"];
+    [edit addItemWithTitle:label(@"copy") action:@selector(copy:) keyEquivalent:@"c"];
+    [edit addItemWithTitle:label(@"paste") action:@selector(paste:) keyEquivalent:@"v"];
+    [edit addItemWithTitle:label(@"selectAll") action:@selector(selectAll:) keyEquivalent:@"a"];
+    [bar addItemWithTitle:label(@"edit") action:NULL keyEquivalent:@""].submenu = edit;
     NSApp.mainMenu = bar;
 
-    self.status = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
     NSMenu *menu = [NSMenu new];
-    [menu addItemWithTitle:@"显示 MouseFerry" action:@selector(show:) keyEquivalent:@""].target = self;
-    self.pauseItem = [menu addItemWithTitle:@"暂停共享" action:@selector(togglePause:) keyEquivalent:@""];
+    [menu addItemWithTitle:label(@"showApp") action:@selector(show:) keyEquivalent:@""].target = self;
+    self.pauseItem = [menu addItemWithTitle:label(@"pause") action:@selector(togglePause:) keyEquivalent:@""];
     self.pauseItem.target = self;
     [menu addItem:[NSMenuItem separatorItem]];
-    [menu addItemWithTitle:@"退出 MouseFerry" action:@selector(terminate:) keyEquivalent:@""];
+    [menu addItemWithTitle:label(@"quit") action:@selector(terminate:) keyEquivalent:@""];
     self.status.menu = menu;
+}
+- (void)applicationDidFinishLaunching:(NSNotification *)n {
+    self.status = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
+    [self refreshMenus];
 
     NSUInteger style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1000,690) styleMask:style backing:NSBackingStoreBuffered defer:NO];

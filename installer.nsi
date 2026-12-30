@@ -15,37 +15,46 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "MouseFerry Windows Setup"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 MouseFerry contributors"
+!define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MouseFerry"
+!define MUI_LANGDLL_REGISTRY_ROOT HKCU
+!define MUI_LANGDLL_REGISTRY_KEY "${REGKEY}"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "InstallerLanguage"
+!define MUI_LANGDLL_ALWAYSSHOW
+!define MUI_LANGDLL_ALLLANGUAGES
+!define MUI_LANGDLL_WINDOWTITLE "MouseFerry"
+!define MUI_LANGDLL_INFO "Language  /  语言  /  語言"
 !define MUI_ICON "build\mark.ico"
 !define MUI_UNICON "build\mark.ico"
-!define MUI_WELCOMEPAGE_TITLE "安装 MouseFerry"
-!define MUI_WELCOMEPAGE_TEXT "用 Mac 上的鼠标操作这台 Windows 电脑。$\r$\n$\r$\n软件安装在当前用户目录，不需要管理员权限。启动后，请在本机开启配对，并在 Mac 上选择这台电脑。$\r$\n$\r$\n仅在可信任的专用网络上允许防火墙访问。"
+!define MUI_WELCOMEPAGE_TITLE "$(setupTitle)"
+!define MUI_WELCOMEPAGE_TEXT "$(setupWelcome)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\MouseFerry.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "打开 MouseFerry"
+!define MUI_FINISHPAGE_RUN_TEXT "$(setupRun)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "SimpChinese"
-!define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MouseFerry"
+!include "build\languages.nsh"
 
 !macro CheckRunning
   FindWindow $0 "MouseFerryDesktop"
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION|MB_OK "请先从系统托盘退出正在运行的 MouseFerry。" /SD IDOK
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$(setupRunning)" /SD IDOK
     Abort
   ${EndIf}
 !macroend
 
 Function .onInit
+  !insertmacro MUI_LANGDLL_DISPLAY
   ${IfNot} ${AtLeastWin10}
-    MessageBox MB_ICONSTOP|MB_OK "需要 Windows 10 或更新版本。" /SD IDOK
+    MessageBox MB_ICONSTOP|MB_OK "$(setupVersion)" /SD IDOK
     Abort
   ${EndIf}
   !insertmacro CheckRunning
 FunctionEnd
 
 Function un.onInit
+  !insertmacro MUI_UNGETLANGUAGE
   !insertmacro CheckRunning
 FunctionEnd
 
@@ -57,7 +66,7 @@ Section "MouseFerry"
   ${ElseIf} ${IsNativeAMD64}
     File /oname=MouseFerry.exe "build\win-amd64.exe"
   ${Else}
-    MessageBox MB_ICONSTOP|MB_OK "仅支持 64 位 Windows（x64 或 ARM64）。" /SD IDOK
+    MessageBox MB_ICONSTOP|MB_OK "$(setupArch)" /SD IDOK
     Abort
   ${EndIf}
   File "LICENSE"
@@ -85,7 +94,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${REGKEY}"
-  MessageBox MB_YESNO|MB_DEFBUTTON2 "同时删除本机身份和配对设置？下次安装后需要重新配对。" /SD IDNO IDNO keep
+  MessageBox MB_YESNO|MB_DEFBUTTON2 "$(setupForget)" /SD IDNO IDNO keep
   Delete "$LOCALAPPDATA\MouseFerry\settings.json"
   Delete "$LOCALAPPDATA\MouseFerry\identity"
   RMDir "$LOCALAPPDATA\MouseFerry"

@@ -29,7 +29,7 @@ type station struct {
 	*store
 	mu                    sync.Mutex
 	receiver              bool
-	name                  string
+	name, systemLocale    string
 	local, other          size
 	ready, online, closed bool
 	suspended             int
@@ -48,6 +48,7 @@ type station struct {
 
 type status struct {
 	settings
+	Locale      string   `json:"locale"`
 	Receiver    bool     `json:"receiver"`
 	Name        string   `json:"name"`
 	Screen      size     `json:"screen"`
@@ -69,16 +70,19 @@ type status struct {
 }
 
 func newStation(s *store, receiver bool, name string, screen size) *station {
-	return &station{store: s, receiver: receiver, name: name, local: screen, ready: receiver, devices: make(map[string]found), wake: make(chan struct{}, 1)}
+	return &station{store: s, systemLocale: "en", receiver: receiver, name: name, local: screen, ready: receiver, devices: make(map[string]found), wake: make(chan struct{}, 1)}
 }
 
 func (a *station) view() status {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
-	v := status{settings: a.settings, Receiver: a.receiver, Name: a.name, Screen: a.local, Other: a.other, Ready: a.ready, Online: a.online, Remote: a.capture.remote() || a.receiving.Load(), Hotkey: a.hotkey.Load(), Message: a.message, Addresses: a.addresses, Devices: []device{}}
+	v := status{settings: a.settings, Locale: a.localeLocked(), Receiver: a.receiver, Name: a.name, Screen: a.local, Other: a.other, Ready: a.ready, Online: a.online, Remote: a.capture.remote() || a.receiving.Load(), Hotkey: a.hotkey.Load(), Message: a.message, Addresses: a.addresses, Devices: []device{}}
 	if a.networkError != "" {
 		v.Message = a.networkError
+	}
+	if v.Message != "" {
+		v.Message = tr(v.Locale, v.Message)
 	}
 	if a.Peer == nil {
 		for id, d := range a.devices {
@@ -164,7 +168,7 @@ func (a *station) pause(v bool) error {
 		a.Paused = true
 	}
 	if err := a.save(cfg); err != nil {
-		return errors.New("无法保存暂停设置")
+		return errors.New("pauseSaveError")
 	}
 	a.message = ""
 	a.signal()
@@ -179,7 +183,7 @@ func (a *station) forget() error {
 	cfg.Paused = false
 	if err := a.save(cfg); err != nil {
 		a.Paused = true
-		return errors.New("无法保存设置，已暂停，请重试")
+		return errors.New("settingsSaveError")
 	}
 	a.message = ""
 	a.other = size{}
@@ -189,17 +193,17 @@ func (a *station) forget() error {
 }
 func (a *station) changeLayout(l layout) error {
 	if !l.valid() || a.receiver {
-		return errors.New("布局参数超出范围")
+		return errors.New("layoutInvalid")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.capture.remote() {
-		return errors.New("请先把鼠标移回 Mac")
+		return errors.New("returnToMac")
 	}
 	cfg := a.settings
 	cfg.Layout = l
 	if err := a.save(cfg); err != nil {
-		return errors.New("无法保存屏幕布局")
+		return errors.New("layoutSaveError")
 	}
 	if !a.capture.update(l, a.local, a.other) {
 		a.stopLocked()
@@ -210,7 +214,7 @@ func (a *station) openPairing() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if !a.receiver || a.Paused || a.suspended != 0 || a.closed || a.Peer != nil || a.active != nil {
-		return errors.New("当前无法开启配对")
+		return errors.New("cannotOpen")
 	}
 	a.armed = time.Now().Add(2 * time.Minute)
 	a.message = ""
@@ -231,16 +235,16 @@ func (a *station) verify(ticket, code string) error {
 	defer a.mu.Unlock()
 	l := a.active
 	if a.receiver || !l.waiting("enter", ticket) {
-		return errors.New("配对已失效，请重新连接")
+		return errors.New("expiredCode")
 	}
 	if code != l.code {
 		l.failures++
 		if l.failures >= 3 {
 			a.stopLocked()
-			a.message = "配对码连续错误，请重新连接"
+			a.message = "tooManyAttempts"
 			return errors.New(a.message)
 		}
-		return errors.New("配对码不匹配，请核对 Windows 上的数字")
+		return errors.New("wrongCode")
 	}
 	l.stage = "compare"
 	l.advance <- struct{}{}
@@ -254,7 +258,7 @@ func (a *station) approve(ticket string) error {
 	defer a.mu.Unlock()
 	l := a.active
 	if !a.receiver || !l.waiting("approve", ticket) {
-		return errors.New("配对请求已失效")
+		return errors.New("expiredApproval")
 	}
 	l.stage = "saving"
 	l.advance <- struct{}{}
@@ -280,7 +284,7 @@ func (a *station) reserve(ip, id string) (*link, error) {
 		id = pin
 	}
 	if mode == "" || a.active != nil || pin != "" && id != pin || id != "" && !validID(id) {
-		return nil, errors.New("当前不可连接此设备")
+		return nil, errors.New("cannotJoin")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &link{ctx: ctx, cancel: cancel, ip: ip, protocol: mode, expected: id, ticket: rand.Text(), stage: "connecting", advance: make(chan struct{}, 1), finished: make(chan struct{})}

@@ -6,12 +6,7 @@ target=${1:-all}
 case "$target" in app|mac|windows|all) ;; *) echo "Usage: bash release.sh [app|mac|windows|all]" >&2; exit 2;; esac
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
 mkdir -p build dist
-swift -module-cache-path "$PWD/build/SwiftCache" - <<'SWIFT'
-import AppKit
-let image = NSImage(contentsOfFile:"mark.svg")!
-let out = NSBitmapImageRep(data:image.tiffRepresentation!)!
-try out.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"build/mark.png"))
-SWIFT
+swift -module-cache-path "$PWD/build/SwiftCache" resources.swift "$target"
 
 if [[ "$target" != windows ]]; then
   app='dist/MouseFerry.app'

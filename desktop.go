@@ -10,19 +10,20 @@ import (
 )
 
 type request struct {
-	Op     string `json:"op"`
-	IP     string `json:"ip"`
-	ID     string `json:"id"`
-	Code   string `json:"code"`
-	Ticket string `json:"ticket"`
-	Layout layout `json:"layout"`
+	Language *string `json:"language"`
+	Op       string  `json:"op"`
+	IP       string  `json:"ip"`
+	ID       string  `json:"id"`
+	Code     string  `json:"code"`
+	Ticket   string  `json:"ticket"`
+	Layout   layout  `json:"layout"`
 }
 
 func (a *station) dispatch(raw string) string {
 	var r request
 	var err error
 	if len(raw) > 2048 || json.Unmarshal([]byte(raw), &r) != nil {
-		err = errors.New("无法读取请求")
+		err = errors.New("badRequest")
 	} else {
 		switch r.Op {
 		case "state":
@@ -44,10 +45,16 @@ func (a *station) dispatch(raw string) string {
 			err = a.approve(r.Ticket)
 		case "forget":
 			err = a.forget()
+		case "language":
+			if r.Language == nil {
+				err = errors.New("invalidLanguage")
+			} else {
+				err = a.changeLanguage(*r.Language)
+			}
 		case "layout":
 			err = a.changeLayout(r.Layout)
 		default:
-			err = errors.New("不支持的操作")
+			err = errors.New("unsupportedAction")
 		}
 	}
 	reply := struct {
@@ -55,7 +62,7 @@ func (a *station) dispatch(raw string) string {
 		Error string `json:"error,omitempty"`
 	}{status: a.view()}
 	if err != nil {
-		reply.Error = err.Error()
+		reply.Error = tr(reply.Locale, err.Error())
 	}
 	data, _ := json.Marshal(reply)
 	return string(data)

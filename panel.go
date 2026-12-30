@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"encoding/json"
 	"strings"
 )
 
@@ -22,5 +23,6 @@ var mark string
 
 // 从内存加载单个页面，设置界面不需要 HTTP 服务或外部资源。
 func panelHTML() string {
-	return strings.NewReplacer("/*STYLE*/", panelStyle, "/*GEOMETRY*/", geometry, "/*PANEL*/", panelScript, "<!--MARK-->", mark).Replace(panel)
+	data, _ := json.Marshal(catalogs)
+	return strings.NewReplacer("/*LANGUAGES*/", string(data), "/*STYLE*/", panelStyle, "/*GEOMETRY*/", geometry, "/*PANEL*/", panelScript, "<!--MARK-->", mark).Replace(panel)
 }

@@ -7,6 +7,30 @@ const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent
 const dialog = $("dialog")
 let current, draft, dragging, slider, rects, devicesKey, modal, ticket, toastTimeout
 let lastResponse = ""
+let labels = languages.en
+const t = (key, seconds) => (labels[key] ?? languages.en[key]).replace("{seconds}", String(seconds ?? 0))
+
+for (const [code, dict] of Object.entries(languages)) {
+  const option = new Option(dict.languageName, code)
+  option.lang = code
+  $("language").add(option)
+}
+$("language").onchange = e => send("language", {language: e.target.value})
+
+function renderLanguage(v) {
+  $("language").value = v.language || ""
+  if (current?.locale === v.locale) return
+  labels = languages[v.locale] || languages.en
+  document.documentElement.lang = v.locale
+  all("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n) })
+  for (const [key, attr] of [["label","aria-label"],["tip","title"],["placeholder","placeholder"]]) {
+    all("[data-"+key+"]").forEach(el => el.setAttribute(attr, t(el.dataset[key])))
+  }
+  devicesKey = null
+  show("toast", false)
+  if (modal === "help") text("dialogTitle", t("help"))
+  if (modal === "forget") text("dialogTitle", t("forgetTitle"))
+}
 
 function post(raw) {
   if (window.webkit?.messageHandlers?.mouseferry) window.webkit.messageHandlers.mouseferry.postMessage(raw)
@@ -22,9 +46,9 @@ function toast(value) {
   toastTimeout=setTimeout(()=>show("toast",false),3200)
 }
 function setModal(type,title) {
+  text("dialogTitle",title)
   if (modal === type && dialog.open) return
   modal=type
-  text("dialogTitle",title)
   show("pairDialog",type==="pair")
   show("help",type==="help")
   show("forgetDialog",type==="forget")
@@ -42,8 +66,8 @@ dialog.addEventListener("cancel",e=>{e.preventDefault();closeDialog()})
 all("[data-action]").forEach(el=>el.onclick=()=>{
   switch(el.dataset.action){
     case "close":closeDialog();break
-    case "help":setModal("help","使用帮助");break
-    case "forget":setModal("forget","解除与这台电脑的配对？");break
+    case "help":setModal("help",t("help"));break
+    case "forget":setModal("forget",t("forgetTitle"));break
   }
 })
 $("confirmForget").onclick=()=>{closeDialog();send("forget")}
@@ -76,7 +100,7 @@ $("code").oninput=()=>{
 $("verify").onsubmit=e=>{
   e.preventDefault()
   const code=$("code").value.replace(/ /g,"")
-  if(code.length!==8){toast("请输入 Windows 上的 8 位配对码");return}
+  if(code.length!==8){toast(t("enterEight"));return}
   send("verify",{ticket,code})
 }
 $("approve").onclick=()=>send("approve",{ticket})
@@ -88,26 +112,16 @@ function renderPair(v) {
   }
   const entering=v.stage==="enter"
   const fresh=ticket!==v.ticket || current?.stage!==v.stage
-  const titles={connecting:"正在建立连接",enter:"输入配对码",show:"在 Mac 上输入配对码",compare:"请在 Windows 上确认",approve:"允许这台 Mac 控制鼠标？",saving:"正在保存配对"}
-  const details={
-    connecting:"正在与对方建立加密连接，请稍候。",
-    enter:"请输入 Windows 屏幕上显示的 8 位数字。",
-    show:"请在你选择的 Mac 上输入下方 8 位数字。若不是你发起的请求，请关闭此窗口。",
-    compare:"请核对 Windows 显示的数字与下方一致，再到 Windows 上允许控制。",
-    approve:"请先核对 Mac 上显示的数字。只有数字完全一致，且是你发起的配对，才允许连接。",
-    saving:"请稍候。"
-  }
-  setModal("pair",titles[v.stage])
-  text("dialogTitle",titles[v.stage])
-  text("instructions",details[v.stage])
+  setModal("pair", t("pair_" + v.stage))
+  text("instructions", t("detail_" + v.stage))
   text("candidate",[v.candidate,v.candidate_ip].filter(Boolean).join("   ·   "))
   ticket=v.ticket
   show("digits",!!v.code)
   text("digits",v.code?v.code.slice(0,4)+" "+v.code.slice(4):"")
   show("verify",entering)
   show("approve",v.stage==="approve")
-  $("time").parentElement.hidden=!v.seconds
-  text("time",String(v.seconds||0))
+  show("time", !!v.seconds)
+  text("time", t("countdown", v.seconds))
   if(entering && fresh){$("code").value="";$("code").focus()}
   if(entering && v.error)$("code").select()
 }
@@ -119,13 +133,15 @@ function renderNearby(devices) {
   const list=$("nearby")
   list.replaceChildren()
   if(!devices.length){
-    list.innerHTML='<div class="searching"><svg class="icon"><use href="#i-wifi"/></svg>正在查找附近的电脑…</div>'
+    list.innerHTML='<div class="searching"><svg class="icon"><use href="#i-wifi"/></svg><span></span></div>'
+    list.querySelector("span").textContent=t("searching")
     return
   }
   for(const d of devices){
     const item=document.createElement("button")
     item.className="found"
-    item.innerHTML="<span><strong></strong><small></small></span><span>配对 →</span>"
+    item.innerHTML="<span><strong></strong><small></small></span><span></span>"
+    item.lastElementChild.textContent=t("pairAction")
     item.querySelector("strong").textContent=d.name
     item.querySelector("small").textContent=d.ip
     item.onclick=()=>send("join",{ip:d.ip,id:d.id})
@@ -135,22 +151,23 @@ function renderNearby(devices) {
 function renderConnection(v) {
   const win=v.receiver, peer=v.peer, idle=!peer&&!v.paused
   document.body.classList.toggle("receiver",win)
-  const [label,style]=v.paused?["已暂停","paused"]:
-    v.stage?["配对中","busy"]:v.remote?[win?"Mac 正在控制":"正在控制 Windows","busy"]:
-    v.online?["已连接","ready"]:peer?[win?"等待 Mac":"正在重连","busy"]:
-    v.pairing?["可被发现","busy"]:["未配对",""]
+  const [label,style]=v.paused?[t("paused"),"paused"]:
+    v.stage?[t("pairing"),"busy"]:v.remote?[win?t("receiving"):t("controlling"),"busy"]:
+    v.online?[t("connected"),"ready"]:peer?[win?t("waitingMac"):t("reconnecting"),"busy"]:
+    v.pairing?[t("discoverable"),"busy"]:[t("unpaired"),""]
   text("connection",label)
   $("connection").className="pill "+style
   show("pause",!!peer||v.paused)
-  $("pause").querySelector("span").textContent=v.paused?"继续共享":"暂停共享"
-  $("pause").setAttribute("aria-label",v.paused?"继续共享":"暂停共享")
+  const pauseLabel=t(v.paused?"resume":"pause")
+  $("pause").querySelector("span").textContent=pauseLabel
+  $("pause").setAttribute("aria-label",pauseLabel)
   $("pause").querySelector("use").setAttribute("href",v.paused?"#i-play":"#i-pause")
   text("mod",win?"Alt":"Option")
   show("keys",v.hotkey)
   show("alternate",!v.hotkey)
-  text("alternate",win?"快捷键已被占用，可从托盘暂停":"快捷键已被占用，跨屏时按住 Ctrl + Option 移动鼠标可收回")
-  text("title",win?"接收鼠标":"屏幕布局")
-  text("intro",win?"用配对 Mac 上的鼠标操作这台 Windows 电脑。":"拖动 Windows 屏幕，让它与桌面上的实际位置一致。")
+  text("alternate",win?t("noHotkeyWindows"):t("noHotkeyMac"))
+  text("title",win?t("receiver"):t("layout"))
+  text("intro",win?t("receiverIntro"):t("layoutIntro"))
   for(const id of ["mac","seam","reset","controls","options","network"])show(id,!win)
   for(const id of ["pc-info","safety"])show(id,win)
   show("refresh",!win&&idle)
@@ -163,21 +180,21 @@ function renderConnection(v) {
   $("win").disabled=win
   if(win){
     text("pcName",v.name)
-    text("pcAddress",v.addresses?.join("\n")||"未连接")
-    text("arm",v.pairing?"停止配对 · "+(v.seconds||0)+" 秒":"开启配对")
+    text("pcAddress",v.addresses?.join("\n")||t("disconnected"))
+    text("arm",v.pairing?t("stopPairing",v.seconds):t("startPairing"))
   }
-  text("pairTitle",peer?"配对设备":win?"与 Mac 配对":"连接 Windows")
-  text("waitText",v.paused?"已暂停共享。重新开始时，请点击右上方的「继续共享」。":
-    v.pairing?"请在 Mac 上选择这台电脑。收到请求后，这里会显示 8 位配对码。":
-    "开启后，局域网中的 Mac 可以在两分钟内发现这台电脑。你需要手动确认每一次新配对。")
+  text("pairTitle",peer?t("pairedDevice"):win?t("pairMac"):t("connectWindows"))
+  text("waitText",v.paused?t("pauseHint"):
+    v.pairing?t("waitingHint"):
+    t("idleHint"))
   if(peer){
     text("peerName",peer.name)
     text("peerIP",peer.ip)
-    text("pairedTip",v.paused?"共享已暂停，配对关系仍然保留。":
-      !v.online?"请保持两台电脑在同一局域网，并打开 MouseFerry。连接恢复后将自动重连。":
-      win?"已允许这台 Mac。可在 Mac 上调整屏幕位置和鼠标偏好。":
-      !v.ready?"连接已建立。完成辅助功能授权后即可跨屏。":
-      "从蓝线处推过边缘，沿原边滑回 Mac。")
+    text("pairedTip",v.paused?t("pausedHint"):
+      !v.online?t("retryHint"):
+      win?t("acceptedHint"):
+      !v.ready?t("grantHint"):
+      t("crossHint"))
   }else if(!win)renderNearby(v.devices||[])
   text("message",v.message||"")
   show("message",!!v.message&&!v.paused)
@@ -225,8 +242,8 @@ function paint() {
     {x:left-11.5,y:top,w:3,h:Math.min(a.y+a.h,b.y+b.h)-top}:
     {x:left,y:top-8.5,w:Math.min(a.x+a.w,b.x+b.w)-left,h:3})
   all("[data-side]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.side===side)))
-  text("offsetTitle",row?"上下偏移":"左右偏移")
-  text("scaleTitle",row?"相对高度":"相对宽度")
+  text("offsetTitle",row?t("verticalOffset"):t("horizontalOffset"))
+  text("scaleTitle",row?t("scaleHeight"):t("scaleWidth"))
   $("offset").min=-limit(scale)
   $("offset").max=limit(scale)
   range("offset",offset,(offset>0?"+":"")+offset+"%",true)
@@ -287,6 +304,7 @@ window.receive=v=>{
   if(!v.error&&lastResponse===key)return
   lastResponse=v.error?"":key
   if(!dragging&&!slider)draft={...v.layout}
+  renderLanguage(v)
   show("main",true)
   renderConnection(v)
   renderPair(v)

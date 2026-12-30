@@ -69,6 +69,7 @@ type winPanel struct {
 	web           *edge.Chromium
 	tray          trayData
 	inTray        bool
+	tip           string
 }
 
 func wide(s string) *uint16 { v, _ := windows.UTF16PtrFromString(s); return v }
@@ -95,6 +96,8 @@ func inject(seq []mouseInput) error {
 
 func main() {
 	runtime.LockOSThread()
+	preferences, _ := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
+	lang := selectLanguage(preferences...)
 	mutex, err := windows.CreateMutex(nil, false, wide("Local\\MouseFerryDesktop"))
 	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
 		hwnd, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(wide(appClass))), 0)
@@ -104,25 +107,26 @@ func main() {
 		return
 	}
 	if err != nil {
-		dialog("无法创建应用实例。")
+		dialog(tr(lang, "winInstanceError"))
 		return
 	}
 	defer windows.CloseHandle(mutex)
-	if version, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(""); err != nil || version == "" {
-		dialog("请先从 Microsoft 官网安装 WebView2 Evergreen Runtime，然后重新打开 MouseFerry。")
-		return
-	}
 	if dpi := user32.NewProc("SetProcessDpiAwarenessContext"); dpi.Find() == nil {
 		dpi.Call(^uintptr(3))
 	}
 	base := os.Getenv("LOCALAPPDATA")
 	if !filepath.IsAbs(base) {
-		dialog("找不到用户应用数据目录。")
+		dialog(tr(lang, "winDataError"))
 		return
 	}
 	app, err := desktop(base, true, screenSize())
 	if err != nil {
-		dialog("无法读取本机身份或设置。请检查 %LOCALAPPDATA%\\MouseFerry。")
+		dialog(tr(lang, "winStartError"))
+		return
+	}
+	app.systemLocale = lang
+	if version, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(""); err != nil || version == "" {
+		dialog(app.localize("webViewMissing"))
 		return
 	}
 	app.inject = inject
@@ -147,7 +151,7 @@ func (p *winPanel) open() error {
 	cls.Size = uint32(unsafe.Sizeof(cls))
 	atom, _, _ := user32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&cls)))
 	if atom == 0 {
-		return errors.New("无法注册 MouseFerry 窗口")
+		return errors.New(p.app.localize("winRegisterError"))
 	}
 	d := screenSize()
 	dpi := uintptr(96)
@@ -158,13 +162,13 @@ func (p *winPanel) open() error {
 	hwnd, _, _ := user32.NewProc("CreateWindowExW").Call(0, atom, uintptr(unsafe.Pointer(wide("MouseFerry"))), 0x00cf0000,
 		uintptr((d.Width-w)/2), uintptr((d.Height-h)/2), uintptr(w), uintptr(h), 0, 0, instance, 0)
 	if hwnd == 0 {
-		return errors.New("无法创建 MouseFerry 窗口")
+		return errors.New(p.app.localize("winWindowError"))
 	}
 	p.hwnd = hwnd
 	p.taskbar, _, _ = user32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
 	p.tray = trayData{Window: hwnd, ID: 1, Flags: 7, Callback: trayEvent, Icon: icon}
 	p.tray.Size = uint32(unsafe.Sizeof(p.tray))
-	copy(p.tray.Tip[:], windows.StringToUTF16("MouseFerry · 局域网鼠标共享"))
+	p.updateTrayTip()
 	p.addTray()
 	wtsapi.NewProc("WTSRegisterSessionNotification").Call(hwnd, 0)
 	hotkey, _, _ := user32.NewProc("RegisterHotKey").Call(hwnd, 1, 0x4003, 'M')
@@ -174,7 +178,7 @@ func (p *winPanel) open() error {
 	web.SetGlobalPermission(edge.CoreWebView2PermissionStateDeny)
 	web.SetErrorCallback(func(err error) {
 		p.app.close()
-		dialog("无法加载设置窗口，请检查 Microsoft Edge WebView2 Runtime。")
+		dialog(p.app.localize("winWebViewError"))
 		user32.NewProc("PostQuitMessage").Call(1)
 	})
 	web.MessageCallback = func(raw string, _ *edge.ICoreWebView2, args *edge.ICoreWebView2WebMessageReceivedEventArgs) {
@@ -187,9 +191,10 @@ func (p *winPanel) open() error {
 			return
 		}
 		web.Eval("window.receive(" + p.app.dispatch(raw) + ")")
+		p.updateTrayTip()
 	}
 	if !web.Embed(hwnd) || web.GetController() == nil {
-		return errors.New("无法加载 WebView2")
+		return errors.New(p.app.localize("winWebViewError"))
 	}
 	p.web = web
 	web.AllowExternalDrag(false)
@@ -209,6 +214,17 @@ func (p *winPanel) open() error {
 	p.show()
 	return nil
 }
+func (p *winPanel) updateTrayTip() {
+	tip := p.app.localize("trayTip")
+	if p.tip == tip {
+		return
+	}
+	p.tip = tip
+	copy(p.tray.Tip[:], windows.StringToUTF16(tip))
+	if p.inTray {
+		notifyIcon.Call(1, uintptr(unsafe.Pointer(&p.tray)))
+	}
+}
 func (p *winPanel) addTray() {
 	ok, _, _ := notifyIcon.Call(0, uintptr(unsafe.Pointer(&p.tray)))
 	p.inTray = ok != 0
@@ -227,12 +243,13 @@ func (p *winPanel) trayMenu() {
 		return
 	}
 	defer user32.NewProc("DestroyMenu").Call(menu)
-	paused := p.app.view().Paused
-	label := "暂停共享"
-	if paused {
-		label = "继续共享"
+	v := p.app.view()
+	label := "pause"
+	if v.Paused {
+		label = "resume"
 	}
-	for i, s := range []string{"显示 MouseFerry", label, "退出 MouseFerry"} {
+	for i, key := range []string{"showApp", label, "quit"} {
+		s := tr(v.Locale, key)
 		user32.NewProc("AppendMenuW").Call(menu, 0, uintptr(i+1), uintptr(unsafe.Pointer(wide(s))))
 	}
 	var pt struct{ x, y int32 }
@@ -243,7 +260,7 @@ func (p *winPanel) trayMenu() {
 	case 1:
 		p.show()
 	case 2:
-		p.app.pause(!paused)
+		p.app.pause(!v.Paused)
 	case 3:
 		user32.NewProc("DestroyWindow").Call(p.hwnd)
 	}

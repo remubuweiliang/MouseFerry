@@ -6,14 +6,15 @@
  color:var(--ink); background:var(--soft); font-size:14px; line-height:1.5;
  -webkit-font-smoothing:antialiased; -webkit-user-select:none; user-select:none; color-scheme:light;
 }
+:root:lang(zh-Hant) { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei UI",sans-serif }
 [hidden],.symbols { display:none!important }
 ::selection { background:#bed5ff }
 input,.selectable { -webkit-user-select:text; user-select:text }
 body,h1,h2,p { margin:0 }
-button,input { color:inherit; font:inherit; outline-offset:3px }
+button,input,select { color:inherit; font:inherit; outline-offset:3px }
 button { display:inline-flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; background:none; border:none; padding:0; font-weight:550; transition:background-color .15s,color .15s,box-shadow .15s; white-space:nowrap }
 button:disabled { opacity:.5; cursor:default }
-button:focus-visible,input:focus-visible { outline:3px solid #a4bfff }
+button:focus-visible,input:focus-visible,select:focus-visible { outline:3px solid #a4bfff }
 button:hover { color:var(--blue) }
 p { color:var(--muted); font-size:13px; line-height:1.68 }
 strong { font-weight:600 }
@@ -38,6 +39,13 @@ header { background:white; border-bottom:1px solid var(--line) }
 .icon-btn:hover { color:var(--ink); background:var(--soft) }
 .bar .icon { width:21px; height:21px }
 .bar .compact .icon { width:15px; height:15px }
+.language { display:inline-flex; align-items:center; position:relative; color:#54647b; border-radius:9px }
+.language:hover,.language:focus-within { color:var(--blue); background:var(--soft) }
+.language select { appearance:none; -webkit-appearance:none; background:transparent; border:0; border-radius:inherit; cursor:pointer; padding:0 22px 0 30px; height:32px; font-size:12px; font-weight:550; width:auto }
+.language svg { position:absolute; pointer-events:none }
+.language .icon { width:17px; height:17px; left:7px }
+.language .chevron { width:12px; right:5px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
+.language option { font-size:14px; color:var(--ink) }
 .secondary,.primary,.danger { min-height:38px; border-radius:10px; padding:7px 16px; font-size:13px }
 .secondary { background:white; border:1px solid #dbe1ea; box-shadow:0 1px 2px #23355108 }
 .secondary:hover { background:#f9fafc; color:var(--ink) }
@@ -97,6 +105,7 @@ h2 { font-size:16px; font-weight:650; letter-spacing:-.25px }
 .controls { padding:19px 24px 20px; display:grid; row-gap:19px }
 .field { min-height:24px; gap:14px; font-size:13.5px; font-weight:500; justify-content:space-between }
 .controls .field>span { min-width:110px }
+:lang(en) .controls .field>span { min-width:120px }
 .segments { display:flex; align-items:center; padding:4px; width:100%; max-width:312px; border-radius:11px; background:#f0f3f8; gap:3px }
 .segments button { font-weight:500; border-radius:8px; flex:1; padding:6px 2px; color:#65728b; font-size:13px; gap:4px }
 .segments button:hover { color:var(--blue) }
@@ -126,6 +135,7 @@ input::placeholder { color:#8a96ab }
 @keyframes pulse { 50%{opacity:.4} }
 #permission { margin-top:16px; border-top:1px solid var(--line); gap:9px; padding-top:15px }
 #permission .icon { color:#bf7513; width:17px; height:17px }
+#permission>div { min-width:0 }
 #permission strong { font-size:13px; display:block }
 #permission small { display:block; margin-top:1px }
 #permission .text-link { margin-left:auto }
@@ -158,7 +168,7 @@ kbd { display:inline-flex; align-items:center; justify-content:center; min-width
 #safety p { font-size:13.5px }
 dialog { border:1px solid #e0e5ee; border-radius:20px; padding:28px 30px 24px; max-width:min(460px,92vw); width:100%; max-height:90vh; color:inherit; box-shadow:0 26px 110px #17254038 }
 dialog::backdrop { background:#1725404d; -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px) }
-dialog h2 { font-size:21px; margin-bottom:15px }
+dialog h2 { font-size:21px; margin-bottom:15px; padding-right:25px; line-height:1.35 }
 dialog .close { position:absolute; top:20px; right:18px }
 dialog p { font-size:14px; overflow-wrap:anywhere }
 #candidate { color:var(--ink); font-weight:550; margin-bottom:7px }
@@ -166,7 +176,7 @@ dialog p { font-size:14px; overflow-wrap:anywhere }
 #digits { font-size:32px; color:var(--blue); background:#eef4ff; border-radius:12px; padding:11px 0 }
 #code::placeholder { opacity:.52 }
 .countdown { text-align:center; margin-top:18px; font-size:12px }
-.buttons { gap:10px; justify-content:end; margin-top:22px }
+.buttons { flex-wrap:wrap; gap:10px; justify-content:end; margin-top:22px }
 ol { margin:0; padding-left:20px; color:#4c5b74; font-size:13px; line-height:1.7 }
 li+li { margin-top:10px }
 #toast { position:fixed; max-width:90%; bottom:32px; left:50%; transform:translateX(-50%); color:white; padding:10px 18px; font-size:13px; border-radius:12px; background:#17223a; box-shadow:0 5px 18px #10284122 }
@@ -179,6 +189,24 @@ li+li { margin-top:10px }
  #paired .text-link{margin-top:7px} .options .field+.field{margin-top:8px}
  footer{padding:10px 0} .controls{row-gap:8px} #nearby{max-height:78px} #permission small{display:none}
 }
+@media(max-width:900px) {
+ .bar-actions { gap:9px }
+ :lang(en) .segments .icon { display:none }
+ :lang(en) .controls .field>span { min-width:110px }
+ :lang(en) .segments button { font-size:12px; padding-inline:3px }
+ .inline button { padding-inline:11px }
+ .inline input { padding-inline:9px }
+}
 @media(max-width:719px) { .workspace{grid-template-columns:1fr} .editor{order:2} .receiver .editor{order:0} .bar-actions{gap:6px} .bar{height:59px} .brand{font-size:17px;gap:6px} #mark,#mark>svg{width:29px;height:29px} #canvas{min-height:250px} .wrap{padding-inline:14px} .title p{font-size:12px} h1{font-size:22px} footer{flex-direction:column;gap:9px} }
-@media(max-width:460px) { .bar-actions .compact span{display:none} .pill{font-size:11px} .bar-actions .compact{padding:5px} .controls{padding-inline:12px} .segments .icon{display:none} }
+@media(max-width:675px) {
+ .bar-actions .compact span,.language .chevron{display:none}
+ .language select{width:32px;padding:0;color:transparent}
+ .language .icon{left:7px}
+ .bar-actions .compact { padding:5px 8px }
+}
+@media(max-width:460px) { .bar{height:auto;min-height:59px;padding-block:8px;flex-wrap:wrap;gap:4px} .bar-actions{margin-left:auto} .bar-actions .compact span{display:none} .pill{font-size:11px} .bar-actions .compact{padding:5px} .controls{padding-inline:12px} .segments .icon{display:none} }
+@media(max-width:405px) {
+ .controls .field:first-child { flex-wrap:wrap;gap:6px }
+ .segments{max-width:none}
+}
 @media(prefers-reduced-motion:reduce) { *,::before,::after { transition:none!important; animation:none!important } }

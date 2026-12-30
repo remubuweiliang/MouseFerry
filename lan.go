@@ -170,13 +170,13 @@ func (a *station) dial(ctx context.Context, l *link, addr string) {
 
 func (a *station) join(ip, id string) error {
 	if a.receiver || !onLAN(ip, interfaces()) {
-		return errors.New("请填写同一局域网内 Windows 电脑的 IPv4 地址")
+		return errors.New("invalidIP")
 	}
 	a.mu.Lock()
 	if a.Peer != nil && !a.online && !a.Paused && !a.closed {
 		// 抢在自动重连前试一次用户输入的地址。只有认证通过后才更新持久化地址。
 		a.manualIP = ip
-		a.message = "正在验证新地址…"
+		a.message = "checkingIP"
 		if a.active != nil {
 			a.active.cancel()
 		} else {
@@ -260,7 +260,7 @@ func (a *station) network(ctx context.Context) {
 		if mode == "" || len(bands) == 0 {
 			stopListening()
 			if len(bands) == 0 {
-				message = "未检测到局域网 IPv4，请检查 Wi-Fi 或网线"
+				message = "offline"
 			}
 		} else if a.receiver {
 			if tcp == nil {
@@ -276,9 +276,9 @@ func (a *station) network(ctx context.Context) {
 				}
 			}
 			if tcp == nil {
-				message = "无法监听 TCP 49836，请检查端口占用"
+				message = "portBusy"
 			} else if udp == nil {
-				message = "自动发现不可用，可在 Mac 手动输入 IP"
+				message = "noDiscovery"
 			}
 		} else {
 			a.search(ctx, bands)

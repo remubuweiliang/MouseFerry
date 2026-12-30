@@ -28,9 +28,10 @@ type device struct {
 	IP   string `json:"ip"`
 }
 type settings struct {
-	Layout layout  `json:"layout"`
-	Peer   *device `json:"peer,omitempty"`
-	Paused bool    `json:"paused"`
+	Language string  `json:"language,omitempty"`
+	Layout   layout  `json:"layout"`
+	Peer     *device `json:"peer,omitempty"`
+	Paused   bool    `json:"paused"`
 }
 type store struct {
 	dir, id string
@@ -48,6 +49,10 @@ func openStore(dir string) (*store, error) {
 		var cfg settings
 		if json.Unmarshal(b, &cfg) != nil || !cfg.Layout.valid() || (cfg.Peer != nil && !validID(cfg.Peer.ID)) {
 			return nil, errors.New("设置文件损坏，请检查 settings.json")
+		}
+		// 不支持的旧语言回退到系统设置，保留布局和信任关系。
+		if catalogs[cfg.Language] == nil {
+			cfg.Language = ""
 		}
 		s.settings = cfg
 	} else if !errors.Is(err, os.ErrNotExist) {
