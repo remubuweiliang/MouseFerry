@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MouseFerry</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3.5"/></symbol>
+ <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l13-8z" fill="currentColor"/></symbol>
+ <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.3c-1.4 1-2 1-2 2.7m0 3h.01"/></symbol>
+ <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 .5 6"/></symbol>
+ <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M4.5 9a8 8 0 0 1 15.2-.3M4.3 15.3a8 8 0 0 0 15.2-.3"/></symbol>
+ <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 10a5 5 0 0 0-7.5.4l-3 3a5 5 0 0 0 7.1 7.1l2-2M10 14a5 5 0 0 0 7.5-.4l3-3a5 5 0 0 0-7.1-7.1l-2 2"/></symbol>
+ <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+ <symbol id="i-pc" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v3m-5 1h10"/></symbol>
+ <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h3m6 0h7M4 17h8m6 0h2"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+ <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01"/></symbol>
+ <symbol id="i-key" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M9 15h6"/></symbol>
+ <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+ <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+ <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+ <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 11V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-4.5-1.3-6-3l-4-6a2 2 0 0 1 3-2l2 2z"/></symbol>
+ <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></symbol>
+ <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M4 3l16 8-7 2-4 7z" fill="currentColor" stroke-linejoin="round"/></symbol>
+</svg>
+<header>
+ <div class="bar wrap">
+  <div class="brand"><span id="mark"><!--MARK--></span>MouseFerry</div>
+  <div class="bar-actions">
+   <span class="pill" id="connection" role="status">正在启动</span>
+   <button id="pause" class="secondary compact" hidden><svg class="icon"><use href="#i-pause"/></svg><span>暂停共享</span></button>
+   <button class="icon-btn" data-action="help" aria-label="使用帮助" title="使用帮助"><svg class="icon"><use href="#i-help"/></svg></button>
+  </div>
+ </div>
+</header>
+<main class="wrap" id="main" hidden>
+ <div class="title">
+  <div><h1 id="title">屏幕布局</h1><p id="intro">拖动 Windows 屏幕，让它与桌面上的实际位置一致。</p></div>
+  <button id="reset" class="muted"><svg class="icon"><use href="#i-reset"/></svg>重置布局</button>
+ </div>
+ <div class="workspace">
+  <section class="card editor">
+   <div id="canvas" aria-label="屏幕布局预览">
+    <div class="screen mac" id="mac">
+     <div class="wall">
+      <svg class="art" viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
+       <defs>
+        <linearGradient id="bgMac" x1=".12" x2=".95" y1="0" y2="1"><stop stop-color="#83dcff"/><stop offset=".44" stop-color="#3471fe"/><stop offset="1" stop-color="#3f27ae"/></linearGradient>
+        <linearGradient id="wave1" x1="0" x2=".9" y1="0" y2="1"><stop stop-color="#a7ecff"/><stop offset=".46" stop-color="#70a2ff"/><stop offset="1" stop-color="#3240bd"/></linearGradient>
+        <linearGradient id="wave2" x1=".2" x2=".84" y1="0" y2=".95"><stop stop-color="#536bfa"/><stop offset="1" stop-color="#16176b"/></linearGradient>
+       </defs>
+       <path fill="url(#bgMac)" d="M0 0h400v240H0z"/>
+       <path fill="url(#wave1)" d="M-10 63C110-24 189 214 410 145v98H-10Z"/>
+       <path fill="url(#wave2)" d="M-10 87C119 22 167 263 410 98v146H-10Z"/>
+       <path fill="#102188" opacity=".47" d="M-10 224C126 264 211 139 411 201v45H-10Z"/>
+      </svg>
+      <span class="screen-label">Mac</span>
+      <span class="resolution" id="localSize"></span>
+     </div>
+    </div>
+    <button id="win" class="screen win" aria-label="移动 Windows 屏幕，可拖动或使用方向键">
+     <span class="wall">
+      <svg class="art" viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
+       <defs>
+        <linearGradient id="bgWin" x1=".3" y1="0" x2=".8" y2="1"><stop stop-color="#ffce83"/><stop offset=".58" stop-color="#ff8762"/><stop offset="1" stop-color="#c64476"/></linearGradient>
+        <linearGradient id="red1" x1=".1" y1="0" x2="1" y2="1"><stop stop-color="#ee6260"/><stop offset="1" stop-color="#be3d68"/></linearGradient>
+        <linearGradient id="red2" x1="1" y1="0" x2="0" y2="1"><stop stop-color="#ba355f"/><stop offset="1" stop-color="#512b76"/></linearGradient>
+       </defs>
+       <path fill="url(#bgWin)" d="M0 0h400v240H0Z"/>
+       <circle fill="#fff1ba" cx="315" cy="64" r="32"/>
+       <path fill="#ffbf83" d="M0 150C116 85 150 179 282 92Q355 51 400 70V240H0Z"/>
+       <path fill="url(#red1)" d="M0 119C149 46 190 214 400 94V240H0Z"/>
+       <path fill="url(#red2)" d="M0 183C170 89 241 224 400 123V240H0Z"/>
+       <path fill="#53245e" opacity=".63" d="M0 216C182 249 212 155 400 175V240H0Z"/>
+      </svg>
+      <span class="screen-label">Windows</span>
+      <span class="resolution" id="peerSize"></span>
+     </span>
+    </button>
+    <span id="seam" aria-hidden="true"></span>
+    <span id="preview" class="canvas-hint"><svg class="icon"><use href="#i-hand"/></svg>拖动调整位置</span>
+   </div>
+   <div id="controls" class="controls">
+    <div class="field"><span>Windows 位置</span>
+     <div class="segments" aria-label="Windows 相对 Mac 的位置">
+      <button data-side="left"><svg class="icon"><use href="#i-arrow"/></svg>左</button>
+      <button data-side="top"><svg class="icon"><use href="#i-arrow"/></svg>上</button>
+      <button data-side="bottom"><svg class="icon"><use href="#i-arrow"/></svg>下</button>
+      <button data-side="right"><svg class="icon"><use href="#i-arrow"/></svg>右</button>
+     </div>
+    </div>
+    <label class="field" for="offset"><span id="offsetTitle">上下偏移</span><input type="range" id="offset" min="-88" max="88" step="1"><output id="offsetVal"></output></label>
+    <label class="field" for="scale"><span id="scaleTitle">相对高度</span><input type="range" id="scale" min="50" max="160" step="1"><output id="scaleVal"></output></label>
+   </div>
+   <div id="pc-info" class="controls" hidden>
+    <div class="field"><span>本机名称</span><strong id="pcName"></strong></div>
+    <div class="field"><span>局域网 IPv4</span><strong id="pcAddress" class="selectable"></strong></div>
+   </div>
+  </section>
+  <aside>
+   <section class="card connect">
+    <div class="section-title">
+     <svg class="icon"><use href="#i-link"/></svg><h2 id="pairTitle">连接设备</h2>
+     <button id="refresh" class="icon-btn" aria-label="重新查找" title="重新查找"><svg class="icon"><use href="#i-refresh"/></svg></button>
+    </div>
+    <div id="find" hidden>
+     <p>先在 Windows 端点击「开启配对」。</p>
+     <div id="nearby"></div>
+     <form id="manual" class="inline"><input type="text" inputmode="decimal" id="ip" autocomplete="off" aria-label="Windows IPv4 地址" placeholder="或输入 Windows IP" maxlength="15"><button class="primary" type="submit">连接</button></form>
+    </div>
+    <div id="waiting" hidden>
+     <p id="waitText"></p>
+     <button id="arm" class="primary full">开启配对</button>
+    </div>
+    <div id="paired" hidden>
+     <div class="device"><span class="device-icon"><svg class="icon"><use href="#i-pc"/></svg></span><div><strong id="peerName"></strong><small id="peerIP" class="selectable"></small></div></div>
+     <p id="pairedTip"></p>
+     <form id="reconnect" class="inline" hidden><input type="text" inputmode="decimal" autocomplete="off" id="newIP" aria-label="Windows 新的 IPv4 地址" maxlength="15" placeholder="Windows 的新 IP"><button class="secondary" type="submit">重连</button></form>
+     <button class="text-link" data-action="forget">解除配对</button>
+    </div>
+    <div id="permission" hidden>
+     <svg class="icon"><use href="#i-lock"/></svg><div><strong>需要辅助功能权限</strong><small>用于跨屏时接管 Mac 鼠标</small></div>
+     <button class="text-link" id="grant">去授权</button>
+    </div>
+    <p id="message" role="status" hidden></p>
+   </section>
+   <section class="card options" id="options">
+    <div class="section-title"><svg class="icon"><use href="#i-mouse"/></svg><h2>鼠标偏好</h2></div>
+    <label class="field" for="speed">移动速度<input id="speed" type="range" min="50" max="300" step="5"><output id="speedVal"></output></label>
+    <label class="field toggle">反转滚动方向<input id="reverse" type="checkbox" role="switch"></label>
+   </section>
+   <section class="card options" id="safety" hidden>
+    <div class="section-title"><svg class="icon"><use href="#i-lock"/></svg><h2>接收权限</h2></div>
+    <p>只有配对的 Mac 可以移动鼠标、点击和滚动。键盘和剪贴板始终留在本机。</p>
+   </section>
+  </aside>
+ </div>
+ <footer>
+  <div id="keys"><svg class="icon"><use href="#i-key"/></svg>紧急暂停<kbd>Ctrl</kbd><kbd id="mod">Option</kbd><kbd>M</kbd></div>
+  <div id="alternate" hidden></div>
+  <div><svg class="icon"><use href="#i-lock"/></svg>局域网加密直连</div>
+ </footer>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle">
+ <button class="icon-btn close" data-action="close" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button>
+ <h2 id="dialogTitle"></h2>
+ <div id="pairDialog" hidden>
+  <p id="candidate"></p>
+  <p id="instructions"></p>
+  <div id="digits" class="selectable"></div>
+  <form id="verify">
+   <input aria-label="8 位配对码" id="code" maxlength="9" type="text" autocomplete="off" inputmode="numeric" placeholder="0000 0000" required>
+   <button class="primary full" type="submit">验证配对码</button>
+  </form>
+  <button id="approve" class="primary full">数字一致，允许控制</button>
+  <p class="countdown">本次请求还剩 <span id="time"></span> 秒</p>
+ </div>
+ <div id="help" hidden>
+  <ol>
+   <li>两台电脑接入同一局域网。Windows 开启配对后，在 Mac 上选择那台电脑，输入 Windows 的八位码，核对两边数字后在 Windows 确认。</li>
+   <li>在 Mac 的「系统设置 → 隐私与安全性 → 辅助功能」中允许 MouseFerry。若系统提示本地网络权限，也请允许。</li>
+   <li>在 Mac 拖动橙色屏幕，或用方向按钮。调整偏移和大小，蓝线表示可穿越的边缘。把鼠标推过这段边，从原边滑回。按住按钮拖动时不会换屏。</li>
+   <li>找不到设备时可输入 Windows 中显示的 IPv4。请检查访客 Wi-Fi 的设备隔离设置，以及 Windows 专用网络防火墙权限。</li>
+   <li>按 Mac 的 Ctrl + Option + M 或 Windows 的 Ctrl + Alt + M 立即暂停。关闭窗口后可从菜单栏或托盘重新打开。更换电脑前请在两边分别解除配对。</li>
+  </ol>
+  <div class="buttons"><button class="secondary" id="network">本地网络设置</button><button class="secondary" id="quit">退出应用</button></div>
+ </div>
+ <div id="forgetDialog" hidden><p>共享会立即停止。要重新连接，请在另一台电脑上也解除配对，再重新验证。</p><div class="buttons"><button class="secondary" data-action="close">取消</button><button class="danger" id="confirmForget">解除配对</button></div></div>
+</dialog>
+<div id="toast" role="alert" hidden></div>
+<script>/*GEOMETRY*/</script>
+<script>/*PANEL*/</script>
+</body>
+</html>

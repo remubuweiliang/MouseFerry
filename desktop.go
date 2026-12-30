@@ -1,0 +1,98 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type request struct {
+	Op     string `json:"op"`
+	IP     string `json:"ip"`
+	ID     string `json:"id"`
+	Code   string `json:"code"`
+	Ticket string `json:"ticket"`
+	Layout layout `json:"layout"`
+}
+
+func (a *station) dispatch(raw string) string {
+	var r request
+	var err error
+	if len(raw) > 2048 || json.Unmarshal([]byte(raw), &r) != nil {
+		err = errors.New("无法读取请求")
+	} else {
+		switch r.Op {
+		case "state":
+		case "refresh":
+			a.signal()
+		case "pause":
+			err = a.pause(true)
+		case "resume":
+			err = a.pause(false)
+		case "open":
+			err = a.openPairing()
+		case "cancel":
+			a.cancelPairing()
+		case "join":
+			err = a.join(r.IP, r.ID)
+		case "verify":
+			err = a.verify(r.Ticket, r.Code)
+		case "approve":
+			err = a.approve(r.Ticket)
+		case "forget":
+			err = a.forget()
+		case "layout":
+			err = a.changeLayout(r.Layout)
+		default:
+			err = errors.New("不支持的操作")
+		}
+	}
+	reply := struct {
+		status
+		Error string `json:"error,omitempty"`
+	}{status: a.view()}
+	if err != nil {
+		reply.Error = err.Error()
+	}
+	data, _ := json.Marshal(reply)
+	return string(data)
+}
+
+// 睡眠、锁屏和切换用户可以重叠。全部恢复后才能重新建立会话。
+func (a *station) suspend(mask int, on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if on {
+		a.suspended |= mask
+		a.stopLocked()
+	} else {
+		a.suspended &^= mask
+		a.signal()
+	}
+}
+func wheelDelta(continuous bool, lines, pixels int) int {
+	delta := lines * 120
+	if continuous {
+		delta = pixels * 3
+	}
+	return min(32767, max(-32767, delta))
+}
+
+func desktop(dir string, receiver bool, screen size) (*station, error) {
+	s, err := openStore(filepath.Join(dir, "MouseFerry"))
+	if err != nil {
+		return nil, err
+	}
+	name, _ := os.Hostname()
+	name = strings.TrimSuffix(name, ".local")
+	return newStation(s, receiver, cleanName(name), screen), nil
+}
+
+func (a *station) start() func() {
+	ctx, cancel := context.WithCancel(context.Background())
+	go a.network(ctx)
+	return func() { a.close(); cancel() }
+}
