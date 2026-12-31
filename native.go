@@ -7,21 +7,85 @@ import (
 )
 
 type winSource struct {
-	buttons uint8
-	last    point
+	buttons          uint8
+	last             point
+	before, position point
+	tracked          bool
+	origin           monitor
+	side             int
+}
+
+// 归位点不算实体鼠标采样，也不能继承上一次向边缘的推力。
+func (s *winSource) reposition(from, to point, origin monitor, side int) {
+	*s = winSource{buttons: s.buttons, before: from, position: to, origin: origin, side: side}
+}
+
+func (s *winSource) parked() bool { return s.origin.Width != 0 }
+
+// 归位期间，排队中的移动可能还相对旧位置。首个以中心为原点的报文到达后只使用新原点。
+func (s *winSource) parkOrigin(at, prev point) point {
+	if at == s.position {
+		s.before = s.position
+		return at
+	}
+	if s.before == s.position {
+		return prev
+	}
+	// 只认刚跨过的那条边。沿边斜移时正交坐标可能已变，屏内的大幅移动仍以中心为原点。
+	m := s.origin
+	if at == s.before || s.side == right && at.x >= m.Left+m.Width-1 || s.side == left && at.x <= m.Left ||
+		s.side == bottom && at.y >= m.Top+m.Height-1 || s.side == top && at.y <= m.Top {
+		return s.before
+	}
+	s.before = s.position
+	return s.position
+}
+
+func (s *winSource) handle(c *capture, msg uint32, at, prev point, data, flags uint32) bool {
+	e, ok := s.decode(msg, at, prev, data, flags)
+	if !ok || !c.event(e) {
+		return false
+	}
+	// 钩子拦截后候选位置不会生效。归位执行前的下一条移动仍应相对系统指针计算。
+	if !s.parked() {
+		*s = winSource{buttons: s.buttons}
+	}
+	return true
 }
 
 // MSLLHOOKSTRUCT 包含系统加速后的目标位置。被拦截的移动以实际指针位置为基准。
 func (s *winSource) decode(msg uint32, at, prev point, data, flags uint32) (input, bool) {
 	if flags&3 != 0 {
+		if msg == 0x0200 && !s.parked() {
+			*s = winSource{buttons: s.buttons}
+		}
 		return input{}, false
 	}
 	e := input{x: at.x, y: at.y}
 	switch msg {
 	case 0x0200:
+		if s.parked() {
+			prev = s.parkOrigin(at, prev)
+		} else {
+			// 返回本机的归位回显不能解除防折返保护。
+			if !s.tracked && s.before != s.position && at == s.position {
+				return e, true
+			}
+			// 钩子坐标与 GetCursorPos 可能在某一轴上已经相同。用上一条本机坐标恢复该轴的真实移动。
+			if s.tracked {
+				if at.x == prev.x {
+					prev.x = s.position.x
+				}
+				if at.y == prev.y {
+					prev.y = s.position.y
+				}
+			}
+			s.position, s.tracked = at, true
+		}
 		e.dx, e.dy = at.x-prev.x, at.y-prev.y
+		e.knownStart = !s.parked() && at != prev
 		// Windows 有时返回被桌面边界截断的位置。仅在连续的完全静止报文中延续向外推力。
-		if e.dx == 0 && e.dy == 0 {
+		if !s.parked() && e.dx == 0 && e.dy == 0 {
 			e.dx, e.dy = s.last.x, s.last.y
 		} else {
 			s.last = point{e.dx, e.dy}
@@ -52,6 +116,9 @@ func (s *winSource) decode(msg uint32, at, prev point, data, flags uint32) (inpu
 			s.buttons &^= mask
 		}
 		s.last = point{}
+		if !s.parked() {
+			s.position, s.tracked = at, true
+		}
 	}
 	e.held = s.buttons != 0
 	return e, true

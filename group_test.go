@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -353,4 +354,85 @@ func TestHostAndMembersRecoverStoredBoardAfterFullRestart(t *testing.T) {
 	}
 	host.close()
 	finished(t, done)
+}
+
+func TestWindowsRapidReentryInEitherRole(t *testing.T) {
+	for _, windowsHost := range []bool{false, true} {
+		t.Run(fmt.Sprintf("WindowsHost_%v", windowsHost), func(t *testing.T) {
+			mac, win := groupComputer(t, false, "M"), groupComputer(t, true, "W")
+			owner, member := mac, win
+			if windowsHost {
+				owner, member = win, mac
+			}
+			warp := make(chan point, 4)
+			win.capture.cursor = func(hide bool, at point) {
+				if !hide {
+					warp <- at
+				}
+			}
+			frames := make(chan point, 12)
+			mac.inject = func(inputs []mouseInput) error {
+				for _, v := range inputs {
+					if v.Flags&1 != 0 {
+						frames <- v.location(point{}, size{1920, 1080})
+					}
+				}
+				return nil
+			}
+			next := func(c chan point) point {
+				select {
+				case pt := <-c:
+					return pt
+				case <-time.After(time.Second):
+					t.Fatal("timeout waiting for action")
+					return point{}
+				}
+			}
+			done := addComputer(t, owner, member)
+			if !windowsHost {
+				edit := editBoard(owner.view().Desk)
+				edit.Places[0], edit.Places[1] = edit.Places[1], edit.Places[0]
+				if err := owner.changeLayout(edit); err != nil {
+					t.Fatal(err)
+				}
+				until(t, "profile", func() bool { return member.view().Desk.Revision == owner.view().Desk.Revision })
+			}
+			var s winSource
+			move := func(at, prev point) bool { return s.handle(&win.capture, 0x200, at, prev, 0, 0) }
+			inside, edge := point{1918, 540}, point{1919, 540}
+			mac.capture.event(input{x: 42, y: 24})
+			if move(inside, point{1918, 539}) || !move(edge, edge) || next(frames).x != 6 {
+				t.Fatal("clipped first contact did not reach Mac")
+			}
+			home := point{959, 539}
+			s.reposition(inside, home, single(size{1920, 1080})[0], right)
+			if !move(home, inside) || !move(point{924, 539}, home) {
+				t.Fatal("missed return after delayed park notification")
+			}
+			pos := next(warp)
+			if pos.x != 1909 {
+				t.Fatalf("wrong return point %v", pos)
+			}
+			s.reposition(home, pos, monitor{}, 0)
+			if !move(edge, pos) || next(frames).x != 1919 || next(frames).x != 6 {
+				t.Fatal("wrong leave / re-entry sequence")
+			}
+			until(t, "Mac receiving again", func() bool { return mac.view().Receiving && win.view().Remote })
+			checkCounts := func(a *station, started, returned, received int) {
+				t.Helper()
+				var v struct{ Crossings map[string]int }
+				if err := json.Unmarshal([]byte(a.dispatch(`{"op":"state"}`)), &v); err != nil {
+					t.Fatal(err)
+				}
+				n := v.Crossings
+				if len(n) != 3 || n["started"] != started || n["returned"] != returned || n["received"] != received {
+					t.Fatalf("unexpected session counters %v", n)
+				}
+			}
+			checkCounts(win, 2, 1, 0)
+			checkCounts(mac, 0, 0, 2)
+			owner.close()
+			finished(t, done)
+		})
+	}
 }

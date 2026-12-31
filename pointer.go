@@ -9,6 +9,7 @@ type input struct {
 	x, y, dx, dy   int
 	button         int
 	down, held     bool
+	knownStart     bool
 	wheelX, wheelY int
 }
 type packet struct {
@@ -87,10 +88,11 @@ func (p *pointer) handle(e input, now time.Time) action {
 	if p.remote {
 		return p.move(e, now)
 	}
+	fromX, fromY := e.x-e.dx, e.y-e.dy
 	i := p.desk.at(p.self, e.x, e.y)
 	// 低级鼠标钩子可能先收到越界的候选位置。只有位移起点确实落在本机时才投影回边缘。
 	if i < 0 {
-		i = p.desk.at(p.self, e.x-e.dx, e.y-e.dy)
+		i = p.desk.at(p.self, fromX, fromY)
 		if i >= 0 {
 			m := p.desk.Tiles[i].Monitor
 			e.x = min(m.Left+m.Width-1, max(m.Left, e.x))
@@ -103,11 +105,15 @@ func (p *pointer) handle(e input, now time.Time) action {
 	}
 	m := p.desk.Tiles[i].Monitor
 	if now.Before(p.cooldown) {
-		// 只拦住返回后仍在边界的残余事件，回到屏内的真实移动允许立即再次跨屏。
-		if (e.dx != 0 || e.dy != 0) && e.x > m.Left && e.x < m.Left+m.Width-1 && e.y > m.Top && e.y < m.Top+m.Height-1 {
-			p.cooldown = time.Time{}
+		// Windows 可能从归位点一步越过边界。仅真实的屏内起点可以解除保护，静止时复用的位移不算。
+		inside := func(x, y int) bool {
+			return x > m.Left && x < m.Left+m.Width-1 && y > m.Top && y < m.Top+m.Height-1
 		}
-		return action{}
+		startedInside := e.knownStart && inside(fromX, fromY)
+		if (e.dx == 0 && e.dy == 0) || !(inside(e.x, e.y) || startedInside) {
+			return action{}
+		}
+		p.cooldown = time.Time{}
 	}
 	side, push, f, corner := touching(m, e)
 	r := p.desk.Rules

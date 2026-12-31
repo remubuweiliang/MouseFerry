@@ -5,6 +5,13 @@ import (
 	"time"
 )
 
+// 仅供本机帮助页排障，进程退出即清零。
+type crossingCounts struct {
+	Started  uint64 `json:"started"`
+	Returned uint64 `json:"returned"`
+	Received uint64 `json:"received"`
+}
+
 // 系统回调只操作内存队列；任何网络、文件、设备注入均在回调之外执行。
 type capture struct {
 	mu      sync.Mutex
@@ -15,6 +22,7 @@ type capture struct {
 	inbound packet
 	recent  time.Time
 	held    uint8
+	counts  crossingCounts
 }
 
 func (c *capture) arm(p *pointer, out chan<- packet, cancel func()) {
@@ -36,6 +44,10 @@ func (c *capture) event(e input) bool {
 	if c.p == nil {
 		return false
 	}
+	// 系统可能仅刷新指针位置。无实际位移的通知既不抢回控制，也不延长本机优先期。
+	if e.dx == 0 && e.dy == 0 && e.button == 0 && e.wheelX == 0 && e.wheelY == 0 {
+		return c.p.remote
+	}
 	now := time.Now()
 	if !c.p.remote && e.button >= 1 && e.button <= 5 {
 		mask := uint8(1 << (e.button - 1))
@@ -47,9 +59,6 @@ func (c *capture) event(e input) bool {
 	}
 	if c.inbound.Type != "" {
 		// 原生输入优先，不吞掉触发收回的按键或第一段移动。
-		if e.dx == 0 && e.dy == 0 && e.button == 0 && e.wheelX == 0 && e.wheelY == 0 {
-			return false
-		}
 		r := c.inbound
 		c.inbound = packet{}
 		c.recent = now
@@ -78,6 +87,11 @@ func (c *capture) event(e input) bool {
 		c.recent = time.Time{}
 	}
 	if a.leave || a.enter && a.depart.Type == "" {
+		if a.leave {
+			c.counts.Returned++
+		} else {
+			c.counts.Started++
+		}
 		c.warp(a.enter, a.warp)
 	}
 	return true
@@ -94,8 +108,16 @@ func (c *capture) claim(p packet) bool {
 		return false
 	}
 	c.inbound = p
+	c.counts.Received++
 	return true
 }
+func (c *capture) snapshot() (remote, receiving bool, counts crossingCounts) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	receiving = c.inbound.Type != ""
+	return receiving || c.p != nil && c.p.remote, receiving, c.counts
+}
+
 func (c *capture) receiving() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

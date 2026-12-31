@@ -295,6 +295,8 @@ function renderConnection(v){
   show("grant",mac&&!v.ready)
   show("network",mac)
   show("installRow",!mac&&!!$("installDir").textContent)
+  const {started,returned,received}=v.crossings
+  text("crossings",[t("crossStarted")+" "+started,t("crossReturned")+" "+returned,t("crossReceived")+" "+received].join(" · "))
   show("keys",v.hotkey)
   show("alternate",!v.hotkey)
   text("alternate",t(mac?"noHotkeyMac":"noHotkeyWindows"))

@@ -25,7 +25,7 @@ function(name) {
   }
   const guest=name==="guest"
   const v={name:"Studio",locale,platform:guest?"Windows":"macOS",self:guest?2:1,guest,
-    ready:true,hotkey:true,addresses:["192.168.1.5"],online:count>1,devices:[],peers:[],
+    ready:true,hotkey:true,crossings:{started:0,returned:0,received:0},addresses:["192.168.1.5"],online:count>1,devices:[],peers:[],
     desk:{tiles,nodes,revision:casesRevision(),rules:{dwell:50,push:8,corner:16,reverse:false}}}
   function casesRevision(){return (current?.desk?.revision||0)+1}
   v.peers=(guest?nodes.slice(0,1):nodes.slice(1)).map(n=>({device:{...n,ip:"192.168.1."+(n.slot+4)},slot:n.slot,speed:100}))
@@ -50,10 +50,15 @@ function(name) {
   check(!$("main").hidden,"main hidden")
   if(help){
     document.querySelector('[data-action="help"]').click()
-    check(dialog.open&&$("buildVersion")?.textContent==="0.3.3-test","installed version missing")
+    check(dialog.open&&$("buildVersion")?.textContent==="0.3.4-test","installed version missing")
+    const totals=()=>$("crossings")?.textContent.match(/\d+/g)?.join(",")
+    check(totals()==="0,0,0","missing zero crossing counts")
+    window.receive({...v,crossings:{started:14,returned:13,received:2}})
+    check(dialog.open&&totals()==="14,13,2","crossing counts did not refresh in help")
     check($("installRow").hidden===(v.platform==="macOS"),"incorrect path visibility")
     if(v.platform==="Windows")check($("installDir").textContent===String.raw`D:\常用工具\Applications & Software\MouseFerry`,"wrong installation folder")
     check(dialog.scrollWidth<=dialog.clientWidth+1,"help text overflow")
+    if(name==="help-windows")check(dialog.scrollHeight<=dialog.clientHeight+1,"help actions below the fold at the normal window size")
     dialog.scrollTop=dialog.scrollHeight
     check($("quit").getBoundingClientRect().bottom<=dialog.getBoundingClientRect().bottom+1,"cannot reach help actions")
     dialog.scrollTop=0

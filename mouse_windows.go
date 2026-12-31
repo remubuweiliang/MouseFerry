@@ -94,12 +94,16 @@ type winMouse struct {
 func (m *winMouse) post(msg uint32, x, y int) {
 	postThread.Call(m.thread, uintptr(msg), uintptr(x), uintptr(y))
 }
+func winCursorPos() (point, bool) {
+	var pos struct{ x, y int32 }
+	ok, _, _ := getCursorPos.Call(uintptr(unsafe.Pointer(&pos)))
+	return point{int(pos.x), int(pos.y)}, ok != 0
+}
+
 func (m *winMouse) callback(code, msg uintptr, ev *mouseHookEvent) uintptr {
-	if int32(code) >= 0 && ev != nil && ev.flags&3 == 0 && !m.warping {
-		var pos struct{ x, y int32 }
-		if ok, _, _ := getCursorPos.Call(uintptr(unsafe.Pointer(&pos))); ok != 0 {
-			e, ok := m.source.decode(uint32(msg), point{int(ev.x), int(ev.y)}, point{int(pos.x), int(pos.y)}, ev.data, ev.flags)
-			if ok && m.app.capture.event(e) {
+	if int32(code) >= 0 && ev != nil && !m.warping {
+		if pos, ok := winCursorPos(); ok {
+			if m.source.handle(&m.app.capture, uint32(msg), point{int(ev.x), int(ev.y)}, pos, ev.data, ev.flags) {
 				return 1
 			}
 		}
@@ -141,18 +145,47 @@ func (m *winMouse) run(ready, stopped chan struct{}) {
 			} else if m.hook == 0 {
 				m.hook, _, _ = user32.NewProc("SetWindowsHookExW").Call(14, callback, module, 0)
 				m.failed.Store(m.hook == 0)
+				if m.hook != 0 {
+					m.source.position, m.source.tracked = winCursorPos()
+				}
 			}
 		case mousePark, mouseReturn:
-			m.warping = true
-			setCursorPos.Call(event.W, event.L)
-			if event.Message == mousePark {
-				user32.NewProc("SetCursor").Call(0)
-			}
-			m.warping = false
-			m.source.last = point{}
+			m.reposition(point{int(event.W), int(event.L)}, event.Message == mousePark)
 		}
 	}
 }
+
+func (m *winMouse) reposition(to point, park bool) {
+	var origin monitor
+	var side int
+	if park {
+		// 归位是异步的，控制已结束时不再把本机指针拉回中心。
+		c := &m.app.capture
+		c.mu.Lock()
+		if p := c.p; p != nil && p.remote {
+			origin, side = p.desk.Tiles[p.origin].Monitor, p.edge
+		}
+		c.mu.Unlock()
+		if origin.Width == 0 {
+			return
+		}
+	}
+	m.warping = true
+	defer func() { m.warping = false }()
+	from, known := winCursorPos()
+	if !known {
+		from = to
+	}
+	if ok, _, _ := setCursorPos.Call(uintptr(to.x), uintptr(to.y)); ok == 0 {
+		m.source = winSource{buttons: m.source.buttons}
+		return
+	}
+	m.source.reposition(from, to, origin, side)
+	if park {
+		user32.NewProc("SetCursor").Call(0)
+	}
+}
+
 func (p *winPanel) startMouse() func() {
 	m := &winMouse{app: p.app}
 	ready, stopped := make(chan struct{}), make(chan struct{})

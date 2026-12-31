@@ -63,7 +63,7 @@ for (key, path) in [("/*STYLE*/","panel.css"),("/*GEOMETRY*/","layout.js"),("/*P
     html = try html.replacingOccurrences(of:key, with:read(path))
 }
 html = html.replacingOccurrences(of:"/*LANGUAGES*/",with:"{\(translations)}")
-html = html.replacingOccurrences(of:"<!--VERSION-->",with:"0.3.3-test")
+html = html.replacingOccurrences(of:"<!--VERSION-->",with:"0.3.4-test")
 html = html.replacingOccurrences(of:"<!--INSTALL_DIR-->",with:#"D:\常用工具\Applications &amp; Software\MouseFerry"#)
 web.loadHTMLString(html,baseURL:nil)
 DispatchQueue.main.asyncAfter(deadline:.now()+35) { fail("WebKit timeout") }

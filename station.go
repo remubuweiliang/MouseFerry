@@ -84,6 +84,8 @@ type status struct {
 	Message     string   `json:"message,omitempty"`
 	Devices     []device `json:"devices"`
 	Addresses   []string `json:"addresses"`
+
+	Crossings crossingCounts `json:"crossings"`
 }
 
 func newStation(s *store, windows bool, name string, screen size) *station {
@@ -101,8 +103,7 @@ func (a *station) view() status {
 	defer a.mu.Unlock()
 	now := time.Now()
 	v := status{Language: a.Language, Paused: a.Paused, Guest: a.Guest, Upgrade: a.Upgrade, Platform: a.platform, Locale: a.localeLocked(), Self: a.self, Name: a.name, Ready: a.ready, Desk: a.desk, Hotkey: a.hotkey.Load(), Message: a.message, Addresses: a.addresses, Peers: append([]member{}, a.Trusted...), Devices: []device{}}
-	v.Receiving = a.capture.receiving()
-	v.Remote = a.capture.remote() || v.Receiving
+	v.Remote, v.Receiving, v.Crossings = a.capture.snapshot()
 	for _, m := range a.Trusted {
 		if l := a.links[m.Device.ID]; l != nil && l.online && l.ctx.Err() == nil {
 			v.Online = true

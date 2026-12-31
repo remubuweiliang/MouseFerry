@@ -1,4 +1,4 @@
-"""在临时 Wine 环境中测试真正的安装包。传入新版安装包和可选的 v0.3.2 安装包。"""
+"""在临时 Wine 环境中测试真正的安装包。传入新版安装包和可选的旧版安装包。"""
 import os
 from pathlib import Path, PureWindowsPath
 import shutil
