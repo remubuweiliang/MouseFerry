@@ -98,6 +98,11 @@ dialog::backdrop { background:#1725404d; -webkit-backdrop-filter:blur(3px); back
 dialog h2 { font-size:21px; margin-bottom:15px; padding-right:25px; line-height:1.35 }
 dialog .close { position:absolute; top:20px; right:18px }
 dialog p { font-size:14px; overflow-wrap:anywhere }
+.build-info { margin:0 0 16px; padding:12px 14px; border:1px solid var(--line); background:var(--soft); border-radius:12px; font-size:13px }
+.build-info div { display:flex; gap:14px; justify-content:space-between; align-items:baseline }
+.build-info div+div { margin-top:7px; border-top:1px solid var(--line); padding-top:7px }
+.build-info dt { color:#56647a; flex-shrink:0 }
+.build-info dd { margin:0; text-align:right; font-weight:550; overflow-wrap:anywhere }
 #candidate { color:var(--ink); font-weight:550; margin-bottom:7px }
 #code,#digits { margin-top:18px; font-size:30px; font-weight:600; height:68px; text-align:center; letter-spacing:4px; font-variant-numeric:tabular-nums; line-height:1.4 }
 #digits { font-size:32px; color:var(--blue); background:#eef4ff; border-radius:12px; padding:11px 0 }

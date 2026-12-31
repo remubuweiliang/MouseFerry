@@ -147,7 +147,18 @@
   <button id="approve" class="primary full" data-i18n="allowControl"></button>
   <p class="countdown" id="time"></p>
  </div>
+ <div id="resetDialog" hidden>
+  <p data-i18n="resetHint"></p>
+  <div class="buttons">
+   <button class="secondary" data-action="close" data-i18n="cancel"></button>
+   <button class="danger" id="confirmReset" data-i18n="reset"></button>
+  </div>
+ </div>
  <div id="help" hidden>
+  <dl class="build-info">
+   <div><dt data-i18n="versionLabel"></dt><dd class="selectable">MouseFerry <span id="buildVersion"><!--VERSION--></span></dd></div>
+   <div id="installRow" hidden><dt data-i18n="installDirLabel"></dt><dd id="installDir" class="selectable" dir="ltr"><!--INSTALL_DIR--></dd></div>
+  </dl>
   <ol>
    <li data-i18n="helpPair"></li>
    <li data-i18n="helpPermission"></li>

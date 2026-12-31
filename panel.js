@@ -92,7 +92,7 @@ function setModal(type,title) {
   text("dialogTitle",title)
   if(modal===type&&dialog.open)return
   modal=type
-  for(const id of ["help","manage","forgetDialog","tuning","discover","pairDialog"]){
+  for(const id of ["help","manage","forgetDialog","resetDialog","tuning","discover","pairDialog"]){
     show(id,id===type||(type==="pair"&&id==="pairDialog"))
   }
   if(!dialog.open)dialog.showModal()
@@ -294,6 +294,7 @@ function renderConnection(v){
   show("notice",notices.length>0)
   show("grant",mac&&!v.ready)
   show("network",mac)
+  show("installRow",!mac&&!!$("installDir").textContent)
   show("keys",v.hotkey)
   show("alternate",!v.hotkey)
   text("alternate",t(mac?"noHotkeyMac":"noHotkeyWindows"))
@@ -315,7 +316,11 @@ function zoomBy(factor){
 $("minus").onclick=()=>zoomBy(1/1.25)
 $("plus").onclick=()=>zoomBy(1.25)
 $("fit").onclick=()=>{resetView();paint()}
-$("reset").onclick=()=>send("layout",{layout:{revision:current.desk.revision,reset:true}})
+$("reset").onclick=()=>setModal("resetDialog",t("reset"))
+$("confirmReset").onclick=()=>{
+  closeDialog()
+  send("layout",{layout:{revision:current.desk.revision,reset:true}})
+}
 $("canvas").onwheel=e=>{
   if(!e.ctrlKey&&!e.metaKey)return
   e.preventDefault()
@@ -486,12 +491,12 @@ window.receive=v=>{
   if(!v.error&&key===lastResponse)return
   lastResponse=v.error?"":key
   const changed=current?.desk.revision!==v.desk.revision||current?.self!==v.self||current?.guest!==v.guest
-  if(changed||v.error){
+  if(changed||v.error||(v.remote&&!current?.remote)){
     dragging=null
     sliding=null
     $("canvas").classList.remove("dragging")
     draft=editFrom(v.desk)
-    if(editingGuard)closeDialog()
+    if(editingGuard||modal==="resetDialog")closeDialog()
     if(!current||v.self!==current.self||v.desk.tiles.length!==current.desk.tiles.length){
       selected=Math.max(0,v.desk.tiles.findIndex(q=>q.slot===v.self))
       resetView()

@@ -172,6 +172,43 @@ func TestPanelEmbedsTranslations(t *testing.T) {
 	}
 }
 
+func TestBuildDetailsInHelp(t *testing.T) {
+	dir := `D:\常用工具\Games & Apps\MouseFerry`
+	page := renderPanel("0.3.3-test", dir)
+	for _, expected := range []string{"0.3.3-test", `D:\常用工具\Games &amp; Apps\MouseFerry`} {
+		if strings.Count(page, expected) != 1 {
+			t.Fatal("missing or repeated build information", expected)
+		}
+	}
+	if strings.Contains(page, dir) || strings.Contains(page, "<!--INSTALL_DIR-->") || strings.Contains(page, "<!--VERSION-->") {
+		t.Fatal("unescaped or unresolved build information")
+	}
+	if strings.Contains(renderPanel("dev", ""), "Games &amp; Apps") {
+		t.Fatal("another installation inherited this path")
+	}
+}
+
+func TestWindowsSetupPagesAndTranslations(t *testing.T) {
+	b, err := os.ReadFile("installer.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages []string
+	for _, match := range regexp.MustCompile(`(?m)^\s*!insertmacro MUI_PAGE_(\w+)`).FindAllSubmatch(b, -1) {
+		pages = append(pages, string(match[1]))
+	}
+	if strings.Join(pages, " ") != "WELCOME DIRECTORY INSTFILES FINISH" {
+		t.Errorf("expected a destination folder before installing, got %v", pages)
+	}
+	for _, match := range regexp.MustCompile(`\$\((setup\w+)\)`).FindAllSubmatch(b, -1) {
+		for lang, dict := range catalogs {
+			if dict[string(match[1])] == "" {
+				t.Errorf("missing %s installer translation for %s", lang, match[1])
+			}
+		}
+	}
+}
+
 func TestFailedLanguageRequestKeepsCurrentSelection(t *testing.T) {
 	a, _ := stations(t)
 	if err := a.changeLanguage("zh-Hant"); err != nil {

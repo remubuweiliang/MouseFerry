@@ -1,8 +1,32 @@
 import AppKit
 
-let image = NSImage(contentsOfFile: "mark.svg")!
-let out = NSBitmapImageRep(data: image.tiffRepresentation!)!
-try out.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "build/mark.png"))
+func rasterize(_ name: String) -> NSBitmapImageRep {
+    let image = NSImage(contentsOfFile: "\(name).svg")!
+    return NSBitmapImageRep(data: image.tiffRepresentation!)!
+}
+try rasterize("mark").representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "build/mark.png"))
+
+// NSIS 需要自下而上排列的 BMP，macOS 系统编码器输出的负高度无法载入。
+func writeSetupImage() throws {
+    let image = rasterize("installer")
+    let w = image.pixelsWide, h = image.pixelsHigh
+    let padding = (4 - w * 3 % 4) % 4
+    let size = (w * 3 + padding) * h
+    var bmp = Data("BM".utf8)
+    // BITMAPFILEHEADER 和 BITMAPINFOHEADER，单平面 24 位 BGR。
+    for value in [54+size, 0, 54, 40, w, h, 1 | (24 << 16), 0, size, 0, 0, 0, 0] {
+        withUnsafeBytes(of: UInt32(value).littleEndian) { bmp.append(contentsOf: $0) }
+    }
+    var pixel = [Int](repeating: 0, count: image.samplesPerPixel)
+    for y in (0..<h).reversed() {
+        for x in 0..<w {
+            image.getPixel(&pixel, atX: x, y: y)
+            bmp.append(contentsOf: [UInt8(pixel[2]), UInt8(pixel[1]), UInt8(pixel[0])])
+        }
+        bmp.append(Data(count: padding))
+    }
+    try bmp.write(to: URL(fileURLWithPath: "build/installer.bmp"))
+}
 
 // 从应用词典生成系统权限提示和安装程序文案，避免分开维护。
 let target = CommandLine.arguments[1]
@@ -28,6 +52,7 @@ for (tag, name) in locales {
     }
 }
 if target == "windows" || target == "all" {
+    try writeSetupImage()
     try ("\u{feff}" + nsis.joined(separator: "\n") + "\n").write(
         toFile: "build/languages.nsh", atomically: true, encoding: .utf8)
 }

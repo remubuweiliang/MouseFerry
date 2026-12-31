@@ -4,7 +4,7 @@
 
 在同一個區域網路中，以一隻滑鼠操作 **2 到 8 台 Mac 或 Windows 電腦**。將指標推過螢幕邊緣，就能在另一台電腦按一下、捲動或拖曳。拿起群組內其他電腦的滑鼠，也能跨螢幕操作。
 
-**v0.3.2 預覽版** · [下載與檢查碼](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.2) · [MIT 授權](LICENSE)
+**v0.3.3 預覽版** · [下載與檢查碼](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.3) · [MIT 授權](LICENSE)
 
 ![群組範例。管理電腦在左，Windows 在右，另一台 Mac 在上方](docs/layout-zh-Hant.png)
 
@@ -12,16 +12,24 @@
 
 | 系統 | 安裝檔 | 安裝方式 |
 | --- | --- | --- |
-| macOS 13 或更新版本，Apple 晶片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/MouseFerry-macOS.dmg) | 打開磁碟映像檔，將程式拖至「應用程式」，從該處開啟。在「系統設定 → 隱私權與安全性 → 輔助使用」允許 MouseFerry。系統要求區域網路權限時也請允許。 |
-| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/MouseFerry-Windows-Setup.exe) | 依指示為目前使用者安裝，安裝程式會自動選擇架構。若缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，請先安裝。僅在可信任的私人網路上允許防火牆存取。 |
+| macOS 13 或更新版本，Apple 晶片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.3/MouseFerry-macOS.dmg) | 打開磁碟映像檔，將程式拖至「應用程式」，從該處開啟。在「系統設定 → 隱私權與安全性 → 輔助使用」允許 MouseFerry。系統要求區域網路權限時也請允許。 |
+| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.3/MouseFerry-Windows-Setup.exe) | 安裝程式會自動選擇架構。在「選擇安裝位置」頁面按「瀏覽」或直接輸入路徑。若缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，請先安裝。僅在可信任的私人網路上允許防火牆存取。 |
 
-Mac 採本機簽署，未經 Apple 公證。Windows 安裝檔沒有 Authenticode 發行者簽章。請核對下載來源與 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/SHA256SUMS.txt)。若裝置原則限制執行，請保留系統保護設定，可考慮[自行建置](#建置與測試)。安裝程式不會新增系統服務、開機啟動項目或防火牆例外。
+Mac 採本機簽署，未經 Apple 公證。Windows 安裝檔沒有 Authenticode 發行者簽章。請核對下載來源與 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.3/SHA256SUMS.txt)。若裝置原則限制執行，請保留系統保護設定，可考慮[自行建置](#建置與測試)。安裝程式不會新增系統服務、開機啟動項目或防火牆例外。
 
-**從 v0.3.0 或 v0.3.1 升級** 會保留配對、配置與滑鼠偏好設定。請在兩端都結束舊版並安裝 v0.3.2，無論滑鼠接在哪台電腦上，都能使用新的邊緣切換與移動處理。Windows 請從系統匣結束，Mac 請按 ⌘Q。
+**從 v0.3.0、v0.3.1 或 v0.3.2 升級**會保留配對、螢幕排列和滑鼠偏好設定。更新前請從 Windows 系統匣結束 MouseFerry，Mac 上請按 ⌘Q。若只想變更 Windows 安裝位置，Mac 可繼續使用 v0.3.2。
 
 **從 0.1 或 0.2 升級時，請先結束所有舊版程式，全部更新後重新配對。** 本機身分、語言、暫停狀態和捲動方向會保留。舊版的單向授權不會自動開放群組互控。請在配對後重新排列螢幕。0.1、0.2 無法與 0.3 系列連線。
 
 右上角的地球選單提供跟隨系統、简体中文、繁體中文及 English。每台電腦各自儲存選項，切換語言不會中斷連線。Windows 安裝程式另有語言選單，macOS 權限提示的語言由系統決定。
+
+### 選擇或變更 Windows 安裝資料夾
+
+1. 直接執行安裝程式，無須先解除安裝。首次安裝預設使用 `%LOCALAPPDATA%\Programs\MouseFerry`，升級時會自動填入上次的路徑。
+2. 選擇有寫入權限的新資料夾或空白資料夾，例如 `D:\常用工具\MouseFerry`。路徑可以包含空格。請避開磁碟根目錄或存有其他檔案的資料夾。僅為目前的使用者安裝，無須系統管理員權限。
+3. 安裝成功後，安裝程式會更新捷徑和解除安裝記錄，移動時只清理原資料夾中的程式檔案。配對和偏好設定仍保存在 `%LOCALAPPDATA%\MouseFerry`。若桌面不允許建立捷徑，可從新資料夾開啟 `MouseFerry.exe`。
+
+按一下主視窗右上角的 **?** 查看應用程式版本。Windows 還會顯示目前執行的程式所在的資料夾，可選取並複製路徑。
 
 ## 建立群組
 
@@ -37,7 +45,7 @@ Mac 採本機簽署，未經 Apple 公證。Windows 安裝檔沒有 Authenticode
 - 在管理電腦拖曳任一螢幕，依實際桌面位置放到上下左右，支援多排、錯位與直向。靠近其他螢幕時會吸附，綠線標示相接的邊。可選取參照螢幕後按方向按鈕，使用方向鍵微調，按住 Shift 增加移動幅度。以加減號縮放，拖曳空白處平移，按置中按鈕恢復全景。
 - 每台電腦最多可回報 16 個獨立顯示器，同一台電腦的螢幕使用相同編號。鏡像顯示視為同一桌面。請先在系統顯示設定排列本機螢幕，再依實際位置調整程式畫布。本機滑鼠在自己的螢幕之間移動時，仍由作業系統處理切換。
 - 指標會沿移動方向尋找最近且已就緒的線上螢幕，跳過空隙與離線裝置。螢幕不能重疊，完全孤立於對角的螢幕須移近到水平或垂直方向有交集。若僅部分邊緣朝向鄰近螢幕，則只能從該段穿越。
-- 依電腦身分、顯示器與桌面解析度組合儲存排列，自動還原最近 64 份設定。熱插拔、更改解析度或群組成員時，會先結束目前的跨螢幕操作。管理電腦的重設功能會重設目前組合的位置與大小，並還原群組的速度及邊緣偏好。
+- 依電腦身分、顯示器與桌面解析度組合儲存排列，自動還原最近 64 份設定。熱插拔、更改解析度或群組成員時，會先結束目前的跨螢幕操作。管理電腦的「重設排列」會先要求確認，再還原目前組合的位置與大小，以及群組的滑鼠速度、邊緣切換和捲動設定。配對會保留。
 
 ### 2K 與 1080p 如何保持手感
 
@@ -89,8 +97,13 @@ swift tests/webkit.swift
 brew install makensis
 go install github.com/tc-hib/go-winres@v0.3.3
 bash release.sh all
-cd dist
-shasum -a 256 -c SHA256SUMS.txt
+(cd dist && shasum -a 256 -c SHA256SUMS.txt)
+```
+
+選用的 [Windows 安裝測試](tests/installer.py) 需要 Linux、Python 3.9+、支援 32 位元和 64 位元程式的 Wine，以及圖形工作階段或 Xvfb。請在獨立測試環境中以一般使用者執行。指令碼使用暫存的 Wine 環境，可在指令末尾加上 v0.3.2 安裝檔路徑，測試從舊版升級。
+
+```sh
+python3 tests/installer.py dist/MouseFerry-Windows-Setup.exe
 ```
 
 在 Windows 上可直接編譯目前架構的桌面程式。

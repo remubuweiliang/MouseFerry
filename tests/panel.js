@@ -5,8 +5,8 @@ function(name) {
   const names=["Studio","Work PC","Air","ThinkPad","Living room","Studio Mini","Design","Note"]
   const docs=name.startsWith("docs-")
   const permission=name.startsWith("permission-")
-  const language=name.startsWith("language-")
-  const count=docs?3:permission||language?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
+  const language=name.startsWith("language-"),help=name.startsWith("help-")
+  const count=docs?3:permission||language||help?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
   const nodes=names.slice(0,count).map((label,i)=>({
     name:label,platform:i%2?"Windows":"macOS",slot:i+1,speed:i===1?95:100,ready:true,online:true
   }))
@@ -15,7 +15,7 @@ function(name) {
     speed:n.speed,place:{x:i%4*600,y:Math.floor(i/4)*338,w:600,h:338}
   }))
   if(count===2)tiles[1].place={x:600,y:48,w:515,h:290}
-  const locale=docs||permission?name.slice(name.indexOf("-")+1):name==="eight"||name==="discover"||name==="compact"?"en":name==="guest"||name==="pair"?"zh-Hant":"zh-Hans"
+  const locale=docs||permission?name.slice(name.indexOf("-")+1):["eight","discover","compact","help-compact"].includes(name)?"en":["guest","pair","help-mac"].includes(name)?"zh-Hant":"zh-Hans"
   if(docs) {
     tiles[1].place={x:600,y:40,w:530,h:298}
     tiles[1].monitor.mmWidth=530
@@ -29,7 +29,7 @@ function(name) {
     desk:{tiles,nodes,revision:casesRevision(),rules:{dwell:50,push:8,corner:16,reverse:false}}}
   function casesRevision(){return (current?.desk?.revision||0)+1}
   v.peers=(guest?nodes.slice(0,1):nodes.slice(1)).map(n=>({device:{...n,ip:"192.168.1."+(n.slot+4)},slot:n.slot,speed:100}))
-  if(language&&name!=="language-mac"){
+  if((language||help)&&!name.endsWith("-mac")){
     nodes[0].platform=v.platform="Windows"
     nodes[1].platform="macOS"
     nodes[1].name=v.peers[0].device.name="Mac mini"
@@ -48,6 +48,16 @@ function(name) {
   check(document.documentElement.lang===locale,"wrong language")
   check(all(".screen").length===count&&all(".device").length===count,"missing displays or roster")
   check(!$("main").hidden,"main hidden")
+  if(help){
+    document.querySelector('[data-action="help"]').click()
+    check(dialog.open&&$("buildVersion")?.textContent==="0.3.3-test","installed version missing")
+    check($("installRow").hidden===(v.platform==="macOS"),"incorrect path visibility")
+    if(v.platform==="Windows")check($("installDir").textContent===String.raw`D:\常用工具\Applications & Software\MouseFerry`,"wrong installation folder")
+    check(dialog.scrollWidth<=dialog.clientWidth+1,"help text overflow")
+    dialog.scrollTop=dialog.scrollHeight
+    check($("quit").getBoundingClientRect().bottom<=dialog.getBoundingClientRect().bottom+1,"cannot reach help actions")
+    dialog.scrollTop=0
+  }
   if(language){
     const trigger=$("language"), menu=$("languageMenu")
     check(menu&&menu.hidden,"language menu not initially closed")
@@ -98,6 +108,20 @@ function(name) {
     check(actions[1].layout.places[0].y===-290,"alignment")
     $("plus").click()
     $("fit").click()
+    $("reset").click()
+    check(dialog.open&&!$("resetDialog").hidden&&actions.length===2,"reset happened without confirmation")
+    $("resetDialog").querySelector('[data-action="close"]').click()
+    check(!dialog.open&&actions.length===2,"cancel reset modified settings")
+    $("reset").click()
+    window.receive({...v,desk:{...v.desk,revision:casesRevision()}})
+    check(!dialog.open&&actions.length===2,"reset survived a layout change")
+    $("reset").click()
+    window.receive({...current,remote:true})
+    check(!dialog.open&&$("reset").disabled&&actions.length===2,"reset stayed active during remote control")
+    window.receive({...current,remote:false})
+    $("reset").click()
+    $("confirmReset").click()
+    check(!dialog.open&&actions.length===3&&actions[2].layout.reset&&actions[2].layout.revision===current.desk.revision,"confirmed reset not sent")
     post=previous
     window.receive({...v,desk:{...v.desk,revision:casesRevision()}})
   }

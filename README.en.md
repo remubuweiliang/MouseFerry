@@ -4,7 +4,7 @@
 
 Use one mouse across **2 to 8 Macs or Windows PCs** on the same local network. Push through a screen edge to click, scroll and drag on a neighboring computer. You can start with the mouse on any computer in the group.
 
-**v0.3.2 preview** · [Downloads and checksums](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.2) · [MIT license](LICENSE)
+**v0.3.3 preview** · [Downloads and checksums](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.3) · [MIT license](LICENSE)
 
 ![Example group with a host on the left, a Windows PC to its right and another Mac above](docs/layout-en.png)
 
@@ -12,16 +12,24 @@ Use one mouse across **2 to 8 Macs or Windows PCs** on the same local network. P
 
 | System | Installer | Instructions |
 | --- | --- | --- |
-| macOS 13 or later, Apple silicon or Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/MouseFerry-macOS.dmg) | Open the image, drag MouseFerry to Applications and launch it there. Allow MouseFerry under System Settings → Privacy & Security → Accessibility. Allow Local Network access when prompted. |
-| Windows 10/11, x64 or ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/MouseFerry-Windows-Setup.exe) | The installer selects the architecture and installs for your account. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if prompted. Allow firewall access only on trusted private networks. |
+| macOS 13 or later, Apple silicon or Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.3/MouseFerry-macOS.dmg) | Open the image, drag MouseFerry to Applications and launch it there. Allow MouseFerry under System Settings → Privacy & Security → Accessibility. Allow Local Network access when prompted. |
+| Windows 10/11, x64 or ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.3/MouseFerry-Windows-Setup.exe) | Setup detects your architecture. On the Choose Install Location page, click Browse or type a path. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if prompted. Allow firewall access only on trusted private networks. |
 
-The Mac app has an ad hoc signature and has not been notarized by Apple. The Windows installer has no Authenticode publisher signature. Check the download source and [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/SHA256SUMS.txt). If device policy blocks installation, keep protections enabled and consider [building from source](#build-and-test). Installation adds no services, startup items or firewall rules.
+The Mac app has an ad hoc signature and has not been notarized by Apple. The Windows installer has no Authenticode publisher signature. Check the download source and [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.3/SHA256SUMS.txt). If device policy blocks installation, keep protections enabled and consider [building from source](#build-and-test). Installation adds no services, startup items or firewall rules.
 
-**Upgrading from v0.3.0 or v0.3.1** keeps pairings, layouts and mouse settings. Quit the old app on both computers and install v0.3.2 to get the new edge and motion handling in both directions. Quit from the system tray on Windows or use ⌘Q on Mac.
+**Upgrading from v0.3.0, v0.3.1 or v0.3.2** keeps your pairings, layouts and mouse preferences. Before updating, quit MouseFerry from the Windows system tray or press ⌘Q on Mac. If you only want to move the Windows installation, your Mac can stay on v0.3.2.
 
 **Upgrading from 0.1 or 0.2 requires pairing again.** Quit the old app everywhere and update all computers first. MouseFerry preserves local identity, language, pause state and scroll direction. One-way permissions do not grant group control. Set up the new display layout after pairing. Versions 0.1 and 0.2 cannot connect to 0.3.x.
 
 Use the globe menu at the top right for System default, 简体中文, 繁體中文 or English. Each computer remembers its choice. Switching language keeps the session connected. Windows setup has its own language picker. macOS chooses the language for permission prompts.
+
+### Choose or change the Windows installation folder
+
+1. Run the installer without uninstalling first. New installations default to `%LOCALAPPDATA%\Programs\MouseFerry`. Upgrades prefill your existing folder.
+2. Choose a new or empty folder you can write to, such as `D:\My Tools\MouseFerry`. Spaces and non-English characters are supported. Avoid drive roots and folders containing other files. Setup installs for the current user without administrator rights.
+3. After installation, setup updates the shortcuts and uninstall entry. When you move the app, it removes only the installed files from the old folder. Pairings and settings stay in `%LOCALAPPDATA%\MouseFerry`. If Windows blocks desktop shortcuts, open `MouseFerry.exe` from the new folder.
+
+Click **?** at the top right of the main window to check the app version. On Windows you can also see and copy the folder of the running executable.
 
 ## Create a group
 
@@ -37,7 +45,7 @@ Use the globe menu at the top right for System default, 简体中文, 繁體中�
 - On the host, drag displays to match your desk. Use rows, offsets, portrait screens or neighbors on any side. Edges snap together. Green lines mark touching edges. Select a reference display and use the directional buttons, or nudge with the arrow keys and hold Shift for larger steps. Zoom with plus and minus, drag empty space to pan and use Fit all to recenter.
 - Each computer can report up to 16 independent displays. Its displays share one number. Mirrored displays count as one desktop. Arrange a computer’s own displays in its system settings first, then match the canvas. The operating system still handles local motion between its own monitors.
 - The pointer travels to the nearest ready, online display in its path, skipping gaps and disconnected devices. Avoid overlaps. A diagonally isolated display needs some horizontal or vertical alignment with another. If only part of an edge faces a neighbor, only that part is usable.
-- The last 64 saved layouts are matched by computer identity, display and desktop resolution. Display changes and membership changes end a crossing in progress. Reset layout on the host restores positions and sizes for the current combination and resets speed and edge settings for the group.
+- The last 64 saved layouts are matched by computer identity, display and desktop resolution. Display changes and membership changes end a crossing in progress. On the host, Reset layout asks for confirmation before restoring the current display positions and sizes and resetting mouse speed, edge crossing and scrolling for the whole group. Pairings are preserved.
 
 ### Motion across 1440p and 1080p
 
@@ -89,8 +97,13 @@ swift tests/webkit.swift
 brew install makensis
 go install github.com/tc-hib/go-winres@v0.3.3
 bash release.sh all
-cd dist
-shasum -a 256 -c SHA256SUMS.txt
+(cd dist && shasum -a 256 -c SHA256SUMS.txt)
+```
+
+The optional [Windows installer tests](tests/installer.py) require Linux, Python 3.9+, Wine with 32-bit and 64-bit support, and a graphical session or Xvfb. Run them as a regular user in an isolated test environment. The script creates a temporary Wine prefix. Append the path to the v0.3.2 installer to test an upgrade from that release.
+
+```sh
+python3 tests/installer.py dist/MouseFerry-Windows-Setup.exe
 ```
 
 On Windows, build the desktop app for the current architecture directly.

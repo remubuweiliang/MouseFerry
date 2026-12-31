@@ -31,7 +31,7 @@ if [[ -n "$app" ]]; then
   cp LICENSE THIRD_PARTY_NOTICES.txt "$app/Contents/Resources/"
   export MACOSX_DEPLOYMENT_TARGET=13.0
   for arch in arm64 amd64; do
-    CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -buildvcs=false -trimpath -ldflags="-s -w" -o "build/mac-$arch" .
+    CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -buildvcs=false -trimpath -ldflags="-s -w -X main.buildVersion=$version" -o "build/mac-$arch" .
   done
   lipo -create build/mac-arm64 build/mac-amd64 -output "$app/Contents/MacOS/MouseFerry"
   codesign --force --sign - --timestamp=none "$app"
@@ -52,9 +52,9 @@ if [[ "$target" == windows || "$target" == all ]]; then
     --product-version "$version" --file-version "$version" --icon build/mark.png
   for arch in amd64 arm64; do
     CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -buildvcs=false \
-      -ldflags="-H windowsgui -s -w" -o "build/win-$arch.exe" .
+      -ldflags="-H windowsgui -s -w -X main.buildVersion=$version" -o "build/win-$arch.exe" .
   done
-  makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" installer.nsi
+  makensis -WX -V2 -INPUTCHARSET UTF8 -DVERSION="$version" installer.nsi
 fi
 if [[ "$target" == all ]]; then
   (cd dist && shasum -a 256 MouseFerry-macOS.dmg MouseFerry-Windows-Setup.exe > SHA256SUMS.txt)
