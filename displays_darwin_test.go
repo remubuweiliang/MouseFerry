@@ -38,3 +38,13 @@ func TestMacDisplayInventory(t *testing.T) {
 	}
 	t.Logf("%d active displays, %d reported physical size", len(displays), measured)
 }
+
+func TestMacBuildsPhysicalKeyEventsWithoutPosting(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "keyboard")
+	if out, err := exec.Command("xcrun", "clang", "tests/mac_keys.m", "-framework", "ApplicationServices", "-framework", "Carbon", "-o", exe).CombinedOutput(); err != nil {
+		t.Fatalf("compile keyboard test: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(exe).CombinedOutput(); err != nil {
+		t.Fatalf("keyboard events: %v\n%s", err, out)
+	}
+}

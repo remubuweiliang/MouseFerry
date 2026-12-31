@@ -10,24 +10,32 @@ type input struct {
 	button         int
 	down, held     bool
 	knownStart     bool
+	edgeOnly       bool
 	wheelX, wheelY int
 }
 type packet struct {
-	Type     string    `json:"type"`
-	Name     string    `json:"name,omitempty"`
-	Platform string    `json:"platform,omitempty"`
-	Displays []monitor `json:"displays,omitempty"`
-	Ready    bool      `json:"ready,omitempty"`
-	Desk     *board    `json:"desk,omitempty"`
-	Revision uint64    `json:"revision,omitempty"`
-	Seq      uint64    `json:"seq,omitempty"`
-	From     int       `json:"from,omitempty"`
-	To       int       `json:"to,omitempty"`
-	X        int       `json:"x,omitempty"`
-	Y        int       `json:"y,omitempty"`
-	Buttons  uint8     `json:"buttons,omitempty"`
-	WheelX   int       `json:"wheel_x,omitempty"`
-	WheelY   int       `json:"wheel_y,omitempty"`
+	generation uint64    // 仅本机队列使用，重连后拒绝上一条连接的残留事件。
+	Type       string    `json:"type"`
+	Echo       uint64    `json:"echo,omitempty"`
+	Keys       bool      `json:"keys,omitempty"`
+	KeyPeers   []string  `json:"key_peers,omitempty"`
+	KeyMask    uint8     `json:"key_mask,omitempty"`
+	Key        uint8     `json:"key,omitempty"`
+	Down       bool      `json:"down,omitempty"`
+	Name       string    `json:"name,omitempty"`
+	Platform   string    `json:"platform,omitempty"`
+	Displays   []monitor `json:"displays,omitempty"`
+	Ready      bool      `json:"ready,omitempty"`
+	Desk       *board    `json:"desk,omitempty"`
+	Revision   uint64    `json:"revision,omitempty"`
+	Seq        uint64    `json:"seq,omitempty"`
+	From       int       `json:"from,omitempty"`
+	To         int       `json:"to,omitempty"`
+	X          int       `json:"x,omitempty"`
+	Y          int       `json:"y,omitempty"`
+	Buttons    uint8     `json:"buttons,omitempty"`
+	WheelX     int       `json:"wheel_x,omitempty"`
+	WheelY     int       `json:"wheel_y,omitempty"`
 }
 type action struct {
 	eat, enter, leave bool
@@ -39,6 +47,7 @@ type pointer struct {
 	desk                    board
 	self, origin, current   int
 	remote                  bool
+	fallback                point
 	x, y                    float64
 	buttons                 uint8
 	contact, last, cooldown time.Time
@@ -88,6 +97,7 @@ func (p *pointer) handle(e input, now time.Time) action {
 	if p.remote {
 		return p.move(e, now)
 	}
+	rawX, rawY := e.x, e.y
 	fromX, fromY := e.x-e.dx, e.y-e.dy
 	i := p.desk.at(p.self, e.x, e.y)
 	// 低级鼠标钩子可能先收到越界的候选位置。只有位移起点确实落在本机时才投影回边缘。
@@ -137,10 +147,22 @@ func (p *pointer) handle(e input, now time.Time) action {
 	}
 	p.contact = time.Time{}
 	p.origin = i
-	return p.cross(j, side, pos, now)
+	p.fallback = edgePoint(m, side^1, f, 10)
+	// Windows 有时直接给出边界外的候选位置。只保留可验证的越界距离，不能把屏内的整段位移算两遍。
+	inset := 6
+	if e.knownStart && (rawX != e.x || rawY != e.y) {
+		t := p.desk.Tiles[j]
+		dx, dy := scaledDelta(p.desk.Tiles[i], t, rawX-e.x, rawY-e.y)
+		if side < bottom {
+			inset = max(inset, min(t.Monitor.Width-1, int(math.Round(math.Abs(dx)))))
+		} else {
+			inset = max(inset, min(t.Monitor.Height-1, int(math.Round(math.Abs(dy)))))
+		}
+	}
+	return p.cross(j, side, pos, inset, now)
 }
 
-func (p *pointer) cross(j, side int, f float64, now time.Time) action {
+func (p *pointer) cross(j, side int, f float64, inset int, now time.Time) action {
 	t := p.desk.Tiles[j]
 	if t.Slot == p.self {
 		a := action{eat: true, leave: true, warp: edgePoint(t.Monitor, side, f, 10), frame: p.position("leave")}
@@ -161,7 +183,7 @@ func (p *pointer) cross(j, side int, f float64, now time.Time) action {
 	if a.enter {
 		p.seq++
 	}
-	at := edgePoint(t.Monitor, side, f, 6)
+	at := edgePoint(t.Monitor, side, f, inset)
 	p.remote, p.current = true, j
 	p.x, p.y = float64(at.x-t.Monitor.Left), float64(at.y-t.Monitor.Top)
 	if a.enter {
@@ -175,6 +197,14 @@ func (p *pointer) position(kind string) packet {
 	t := p.desk.Tiles[p.current]
 	return packet{Type: kind, To: t.Slot, Revision: p.desk.Revision, Seq: p.seq, X: t.Monitor.Left + int(math.Round(p.x)), Y: t.Monitor.Top + int(math.Round(p.y)), Buttons: p.buttons}
 }
+
+// 先转成毫米，再换算成目标桌面坐标。小数保留到发包时才取整。
+func scaledDelta(s, t tile, x, y int) (float64, float64) {
+	k := float64(t.Speed) / 100
+	dx := float64(x) * float64(s.Place.W) * float64(t.Monitor.Width) / (float64(s.Monitor.Width) * float64(t.Place.W)) * k
+	dy := float64(y) * float64(s.Place.H) * float64(t.Monitor.Height) / (float64(s.Monitor.Height) * float64(t.Place.H)) * k
+	return dx, dy
+}
 func (p *pointer) move(e input, now time.Time) action {
 	if e.button >= 1 && e.button <= 5 {
 		mask := uint8(1 << (e.button - 1))
@@ -185,28 +215,25 @@ func (p *pointer) move(e input, now time.Time) action {
 		}
 	}
 	s, t := p.desk.Tiles[p.origin], p.desk.Tiles[p.current]
-	// 将来源桌面增量先换算成毫米，再换算成目标桌面坐标。小数保留到发包时才取整。
-	k := float64(t.Speed) / 100
-	dx := float64(e.dx) * float64(s.Place.W) * float64(t.Monitor.Width) / (float64(s.Monitor.Width) * float64(t.Place.W)) * k
-	dy := float64(e.dy) * float64(s.Place.H) * float64(t.Monitor.Height) / (float64(s.Monitor.Height) * float64(t.Place.H)) * k
+	dx, dy := scaledDelta(s, t, e.dx, e.dy)
 	x, y := p.x+dx, p.y+dy
 	w, h := float64(t.Monitor.Width-1), float64(t.Monitor.Height-1)
 	p.x, p.y = min(w, max(0, x)), min(h, max(0, y))
 	if p.buttons == 0 && e.button == 0 {
 		side, f := -1, 0.0
 		switch {
-		case x < 0:
+		case dx < 0 && x <= 0:
 			side, f = left, p.y/h
-		case x > w:
+		case dx > 0 && x >= w:
 			side, f = right, p.y/h
-		case y < 0:
+		case dy < 0 && y <= 0:
 			side, f = top, p.x/w
-		case y > h:
+		case dy > 0 && y >= h:
 			side, f = bottom, p.x/w
 		}
 		if side >= 0 {
 			if j, pos := p.desk.next(p.current, side, f); j >= 0 {
-				return p.cross(j, side, pos, now)
+				return p.cross(j, side, pos, 6, now)
 			}
 		}
 	}

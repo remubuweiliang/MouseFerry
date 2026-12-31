@@ -41,7 +41,7 @@ func TestWindowsFirstContactDespiteClippedAxis(t *testing.T) {
 func TestWindowsParkEchoDoesNotUndoEntry(t *testing.T) {
 	var s winSource
 	var parked point
-	out := make(chan packet, 8)
+	out := newPacketQueue(8)
 	c := capture{cursor: func(hide bool, pt point) {
 		if hide {
 			parked = pt
@@ -57,42 +57,42 @@ func TestWindowsParkEchoDoesNotUndoEntry(t *testing.T) {
 	// 归位尚在排队，已被拦截的越界位置不应该成为下一次移动的起点。
 	move(point{1951, 540}, start)
 	move(point{1919, 540}, point{1919, 540})
-	if !c.remote() || len(out) != 1 || (<-out).Type != "enter" {
+	if !c.remote() || out.size != 1 || (takeTest(out)).Type != "enter" {
 		t.Fatal("did not enter Mac")
 	}
 	// 模拟 SetCursorPos 返回后才到达的归位消息。
 	s.reposition(start, parked, windowsDesk().Tiles[1].Monitor, right)
 	move(parked, start)
-	if !c.remote() || len(out) != 0 {
+	if !c.remote() || out.size != 0 {
 		t.Fatal("cursor parking sent a spurious move or left Mac")
 	}
 	move(point{parked.x + 20, parked.y}, parked)
-	if len(out) != 1 {
+	if out.size != 1 {
 		t.Fatal("real motion lost")
 	}
-	if v := <-out; v.Type != "pointer" || v.X <= 6 {
+	if v := takeTest(out); v.Type != "pointer" || v.X <= 6 {
 		t.Fatalf("wrong first motion %+v", v)
 	}
 	move(point{parked.x - 65, parked.y}, parked)
-	if c.remote() || len(out) != 1 || (<-out).Type != "leave" {
+	if c.remote() || out.size != 1 || (takeTest(out)).Type != "leave" {
 		t.Fatal("genuine reversal blocked")
 	}
 }
 
 func TestIdleMoveDoesNotRejectIncomingControl(t *testing.T) {
 	var c capture
-	out := make(chan packet, 4)
+	out := newPacketQueue(4)
 	c.arm(newPointer(windowsDesk(), 1), out, func() { t.Fatal("cancel") })
 	c.event(input{x: 55, y: 55})
 	if !c.claim(packet{Type: "enter", From: 2, Seq: 1, Revision: 1}) {
 		t.Fatal("empty local motion blocked the incoming pointer")
 	}
 	c.event(input{x: 55, y: 55})
-	if !c.receiving() || len(out) != 0 {
+	if !c.receiving() || out.size != 0 {
 		t.Fatal("empty local motion revoked control")
 	}
 	c.event(input{x: 56, y: 55, dx: 1})
-	if c.receiving() || len(out) != 1 || (<-out).Type != "take" {
+	if c.receiving() || out.size != 1 || (takeTest(out)).Type != "take" {
 		t.Fatal("genuine mouse motion did not reclaim control")
 	}
 	if c.claim(packet{Type: "enter", From: 2, Seq: 2, Revision: 1}) {
@@ -222,13 +222,39 @@ func TestWindowsEdgeMotionNeedsLocalInput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var s winSource
 			var c capture
-			out := make(chan packet, 2)
+			out := newPacketQueue(2)
 			c.arm(newPointer(windowsDesk(), 2), out, func() { t.Fatal("cancel") })
 			s.handle(&c, 0x200, inside, point{1910, 540}, 0, 0)
 			s.handle(&c, tc.msg, edge, inside, 0, tc.flags)
-			if s.handle(&c, 0x200, point{1919, 541}, edge, 0, 0) || c.remote() || len(out) != 0 {
+			if s.handle(&c, 0x200, point{1919, 541}, edge, 0, 0) || c.remote() || out.size != 0 {
 				t.Fatal("crossed while dragging or after injected motion")
 			}
 		})
+	}
+}
+
+func TestWindowsStationaryRefreshDoesNotStealKeyboardOrIncomingMouse(t *testing.T) {
+	var c capture
+	q := newPacketQueue(8)
+	c.arm(newPointer(windowsDesk(), 2), q, func() { t.Fatal("cancel") })
+	var s winSource
+	pt := point{900, 400}
+	s.handle(&c, 0x200, pt, point{893, 398}, 0, 0)
+	c.focus(2, 1, true, 1)
+	c.recent = time.Time{}
+	s.handle(&c, 0x200, pt, pt, 0, 0)
+	if q.size != 0 || !c.recent.IsZero() {
+		t.Fatal("refresh claimed local keyboard focus")
+	}
+	if !c.claim(packet{Type: "enter", Seq: 1, From: 1, Revision: 1}) {
+		t.Fatal("cannot start inbound")
+	}
+	s.handle(&c, 0x200, pt, pt, 0, 0)
+	if q.size != 0 || !c.receiving() {
+		t.Fatal("refresh cancelled incoming mouse")
+	}
+	s.handle(&c, 0x200, point{901, 400}, pt, 0, 0)
+	if q.size != 1 || takeTest(q).Type != "take" {
+		t.Fatal("genuine mouse did not reclaim control")
 	}
 }

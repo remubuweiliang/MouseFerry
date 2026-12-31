@@ -3,19 +3,19 @@ function(name) {
   if(dialog.open)closeDialog(false)
   if(!$("languageMenu").hidden)document.body.dispatchEvent(new Event("pointerdown",{bubbles:true}))
   const names=["Studio","Work PC","Air","ThinkPad","Living room","Studio Mini","Design","Note"]
-  const docs=name.startsWith("docs-")
+  const docs=name.startsWith("docs-"), keyboard=name.startsWith("keyboard-")
   const permission=name.startsWith("permission-")
   const language=name.startsWith("language-"),help=name.startsWith("help-")
-  const count=docs?3:permission||language||help?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
+  const count=keyboard?3:docs?3:permission||language||help?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
   const nodes=names.slice(0,count).map((label,i)=>({
-    name:label,platform:i%2?"Windows":"macOS",slot:i+1,speed:i===1?95:100,ready:true,online:true
+    name:label,key_id:String(i+1).repeat(64),platform:i%2?"Windows":"macOS",slot:i+1,speed:i===1?95:100,ready:true,online:true
   }))
   const tiles=nodes.map((n,i)=>({
     slot:n.slot,monitor:{key:"a",left:0,top:0,width:i%2?1920:2560,height:i%2?1080:1440,mmWidth:600,mmHeight:338},
     speed:n.speed,place:{x:i%4*600,y:Math.floor(i/4)*338,w:600,h:338}
   }))
   if(count===2)tiles[1].place={x:600,y:48,w:515,h:290}
-  const locale=docs||permission?name.slice(name.indexOf("-")+1):["eight","discover","compact","help-compact"].includes(name)?"en":["guest","pair","help-mac"].includes(name)?"zh-Hant":"zh-Hans"
+  const locale=docs||permission||keyboard?name.slice(name.indexOf("-")+1):["eight","discover","compact","help-compact"].includes(name)?"en":["guest","pair","help-mac"].includes(name)?"zh-Hant":"zh-Hans"
   if(docs) {
     tiles[1].place={x:600,y:40,w:530,h:298}
     tiles[1].monitor.mmWidth=530
@@ -35,6 +35,10 @@ function(name) {
     nodes[1].name=v.peers[0].device.name="Mac mini"
     v.peers[0].device.platform="macOS"
   }
+  if(keyboard){
+    v.latency={2:7}
+    v.keyboard={enabled:false,ready:false,mask:0,focus:0}
+  }
   if(name==="pair")Object.assign(v,{pairing:true,stage:"approve",ticket:"test-session",code:"00001111",candidate:"Desk",candidate_ip:"192.168.1.9",seconds:60})
   if(name==="discover")v.devices=[{name:"Desk <b>2</b>",platform:"macOS",ip:"192.168.1.10",id:"fake"}]
   if(permission){
@@ -48,9 +52,42 @@ function(name) {
   check(document.documentElement.lang===locale,"wrong language")
   check(all(".screen").length===count&&all(".device").length===count,"missing displays or roster")
   check(!$("main").hidden,"main hidden")
+  if(keyboard){
+    const actions=[],previous=post
+    post=raw=>actions.push(JSON.parse(raw))
+    const toggle=$("keyboardToggle")
+    check(toggle&&!toggle.checked&&!toggle.disabled,"keyboard switch not off")
+    check(document.querySelector('.device[data-slot="2"] small').textContent.includes("7 ms"),"direct RTT missing")
+    toggle.click()
+    check(dialog.open&&!toggle.checked&&actions.length===0&&$("confirmKeyboard").disabled,"implicit keyboard consent")
+    $("keyboardDialog").querySelector('[data-action="close"]').click()
+    check(!dialog.open&&actions.length===0,"sent after cancellation")
+    toggle.click()
+    const peers=all("#keyboardDevices input")
+    check(peers.length===2&&!peers.some(e=>e.checked),"unwanted guest selected")
+    peers[0].click()
+    $("confirmKeyboard").click()
+    check(actions[0]?.op==="keyboard"&&actions[0].key_peers.join("")===nodes[1].key_id,"wrong scope")
+    const approved={...v,keyboard:{enabled:true,ready:true,mask:2,focus:2}}
+    window.receive(approved)
+    check(toggle.checked&&$("keyboardHint").textContent.includes(nodes[1].name),"missing keyboard destination")
+    toggle.click()
+    check(!dialog.open&&actions[1]?.key_peers.length===0,"disable not immediate")
+    window.receive({...v,remote:true,receiving:true})
+    check(toggle.disabled,"remote mouse can grant keyboard access")
+    window.receive({...v,desk:{...v.desk,nodes:nodes.map(n=>({...n,key_id:""}))}})
+    check(toggle.disabled,"legacy keyboard switch enabled")
+    window.receive(v)
+    toggle.click()
+    window.receive({...v,desk:{...v.desk,revision:casesRevision()}})
+    check(!dialog.open&&actions.length===2,"stale keyboard scope survived group change")
+    post=previous
+    window.receive(v)
+    toggle.click()
+  }
   if(help){
     document.querySelector('[data-action="help"]').click()
-    check(dialog.open&&$("buildVersion")?.textContent==="0.3.4-test","installed version missing")
+    check(dialog.open&&$("buildVersion")?.textContent==="0.4.0-test","installed version missing")
     const totals=()=>$("crossings")?.textContent.match(/\d+/g)?.join(",")
     check(totals()==="0,0,0","missing zero crossing counts")
     window.receive({...v,crossings:{started:14,returned:13,received:2}})

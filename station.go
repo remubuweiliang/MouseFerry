@@ -13,6 +13,9 @@ import (
 )
 
 type link struct {
+	rtt                       atomic.Int64
+	keys                      bool
+	keyPeers                  []string
 	ctx                       context.Context
 	cancel                    context.CancelFunc
 	protocol, ip, expected    string
@@ -23,7 +26,7 @@ type link struct {
 	finished                  chan struct{}
 	incoming, online, ready   bool
 	monitors                  []monitor
-	out                       chan packet
+	out                       *packetQueue
 	slot                      int
 }
 type found struct {
@@ -55,36 +58,46 @@ type station struct {
 	self                         int
 	revision                     uint64
 	turn                         packet
-	localPackets                 chan packet
+	turnAccepted                 bool
+	generation                   uint64
+	keyDst                       keyboardTarget
+	keyPeers                     []string
+	keyReady                     bool
+	keyMasks                     [maxMachines + 1]uint8
+	keyFocus                     int
+	keyEpoch                     uint64
+	localPackets                 *packetQueue
 	done                         chan struct{}
 }
 type status struct {
-	Language    string   `json:"language,omitempty"`
-	Paused      bool     `json:"paused"`
-	Guest       bool     `json:"guest"`
-	Upgrade     bool     `json:"upgrade"`
-	Peers       []member `json:"peers"`
-	Desk        board    `json:"desk"`
-	Self        int      `json:"self"`
-	Locale      string   `json:"locale"`
-	Platform    string   `json:"platform"`
-	Name        string   `json:"name"`
-	Ready       bool     `json:"ready"`
-	Online      bool     `json:"online"`
-	Remote      bool     `json:"remote"`
-	Receiving   bool     `json:"receiving"`
-	Hotkey      bool     `json:"hotkey"`
-	Pairing     bool     `json:"pairing"`
-	Stage       string   `json:"stage,omitempty"`
-	Ticket      string   `json:"ticket,omitempty"`
-	Code        string   `json:"code,omitempty"`
-	Candidate   string   `json:"candidate,omitempty"`
-	CandidateIP string   `json:"candidate_ip,omitempty"`
-	Seconds     int      `json:"seconds,omitempty"`
-	Message     string   `json:"message,omitempty"`
-	Devices     []device `json:"devices"`
-	Addresses   []string `json:"addresses"`
+	Latency     map[int]int `json:"latency,omitempty"`
+	Language    string      `json:"language,omitempty"`
+	Paused      bool        `json:"paused"`
+	Guest       bool        `json:"guest"`
+	Upgrade     bool        `json:"upgrade"`
+	Peers       []member    `json:"peers"`
+	Desk        board       `json:"desk"`
+	Self        int         `json:"self"`
+	Locale      string      `json:"locale"`
+	Platform    string      `json:"platform"`
+	Name        string      `json:"name"`
+	Ready       bool        `json:"ready"`
+	Online      bool        `json:"online"`
+	Remote      bool        `json:"remote"`
+	Receiving   bool        `json:"receiving"`
+	Hotkey      bool        `json:"hotkey"`
+	Pairing     bool        `json:"pairing"`
+	Stage       string      `json:"stage,omitempty"`
+	Ticket      string      `json:"ticket,omitempty"`
+	Code        string      `json:"code,omitempty"`
+	Candidate   string      `json:"candidate,omitempty"`
+	CandidateIP string      `json:"candidate_ip,omitempty"`
+	Seconds     int         `json:"seconds,omitempty"`
+	Message     string      `json:"message,omitempty"`
+	Devices     []device    `json:"devices"`
+	Addresses   []string    `json:"addresses"`
 
+	Keyboard  keyboardStatus `json:"keyboard"`
 	Crossings crossingCounts `json:"crossings"`
 }
 
@@ -93,7 +106,8 @@ func newStation(s *store, windows bool, name string, screen size) *station {
 	if windows {
 		platform = "Windows"
 	}
-	a := &station{store: s, systemLocale: "en", platform: platform, name: name, local: screen, monitors: single(screen), ready: windows, links: map[string]*link{}, devices: map[string]found{}, manual: map[string]string{}, wake: make(chan struct{}, 1), self: 1, revision: 1, localPackets: make(chan packet, 256), done: make(chan struct{})}
+	a := &station{store: s, systemLocale: "en", platform: platform, name: name, local: screen, monitors: single(screen), ready: windows, links: map[string]*link{}, devices: map[string]found{}, manual: map[string]string{}, wake: make(chan struct{}, 1), self: 1, revision: 1, localPackets: newPacketQueue(256), done: make(chan struct{})}
+	a.capture.emergency = func() { go a.pause(true) }
 	a.desk = a.makeDeskLocked()
 	go a.dispatchMouse()
 	return a
@@ -104,9 +118,16 @@ func (a *station) view() status {
 	now := time.Now()
 	v := status{Language: a.Language, Paused: a.Paused, Guest: a.Guest, Upgrade: a.Upgrade, Platform: a.platform, Locale: a.localeLocked(), Self: a.self, Name: a.name, Ready: a.ready, Desk: a.desk, Hotkey: a.hotkey.Load(), Message: a.message, Addresses: a.addresses, Peers: append([]member{}, a.Trusted...), Devices: []device{}}
 	v.Remote, v.Receiving, v.Crossings = a.capture.snapshot()
+	v.Keyboard = a.keyboardStatusLocked()
 	for _, m := range a.Trusted {
 		if l := a.links[m.Device.ID]; l != nil && l.online && l.ctx.Err() == nil {
 			v.Online = true
+			if ms := l.rtt.Load(); ms > 0 {
+				if v.Latency == nil {
+					v.Latency = make(map[int]int)
+				}
+				v.Latency[m.Slot] = int(ms)
+			}
 		}
 	}
 	if a.networkError != "" {
@@ -164,6 +185,15 @@ func (a *station) displaysChanged(ms []monitor, ready bool) {
 	if !validMonitors(ms) {
 		ms = a.monitors
 		ready = false
+	}
+	if ready && !a.closed && a.suspended == 0 {
+		// 桌面恢复后重试系统拒绝的释放操作，成功后不会重复注入。
+		if !a.dst.active && a.dst.buttons != 0 {
+			a.dst.release()
+		}
+		if a.keyDst.owner == 0 && a.keyDst.sent != [256]bool{} {
+			a.releaseKeysLocked()
+		}
 	}
 	if slices.Equal(ms, a.monitors) && a.ready == ready {
 		return
@@ -235,6 +265,11 @@ func (a *station) forget(slot int) error {
 		return errors.New("settingsSaveError")
 	}
 	a.message = ""
+	if a.Guest || slot == 1 {
+		a.keyPeers = nil
+	} else {
+		a.keyPeers = slices.DeleteFunc(a.keyPeers, func(other string) bool { return other == id })
+	}
 	delete(a.manual, id)
 	delete(a.devices, id)
 	a.rebuildLocked()
@@ -341,7 +376,7 @@ func (a *station) reserveLocked(ip, id string, pair, incoming bool) (*link, erro
 		return nil, errors.New("cannotJoin")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	l := &link{ctx: ctx, cancel: cancel, ip: ip, expected: id, incoming: incoming, protocol: mode, ticket: rand.Text(), stage: "connecting", advance: make(chan struct{}, 1), finished: make(chan struct{}), out: make(chan packet, 256)}
+	l := &link{ctx: ctx, cancel: cancel, ip: ip, expected: id, incoming: incoming, protocol: mode, ticket: rand.Text(), stage: "connecting", advance: make(chan struct{}, 1), finished: make(chan struct{}), out: newPacketQueue(256)}
 	if pair {
 		a.active = l
 		a.message = ""

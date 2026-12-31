@@ -12,4 +12,5 @@ typedef struct {
 } MFDisplay;
 int mf_displays(MFDisplay *out, int capacity);
 double mf_double_click(void);
-int mf_post(int kind, int button, int x, int y, int clicks, int vertical, int horizontal);
+int mf_post_key(int code, int down, int mods, int repeat);
+int mf_post(int kind, int button, int x, int y, int clicks, int vertical, int horizontal, int mods);

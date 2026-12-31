@@ -3,6 +3,7 @@
 #import <Carbon/Carbon.h>
 #import <WebKit/WebKit.h>
 #import "mac_darwin.h"
+#import "keyboard_darwin.h"
 #import "_cgo_export.h"
 
 char *mf_languages(void) {
@@ -43,7 +44,7 @@ int mf_displays(MFDisplay *out, int capacity) {
 double mf_double_click(void) { return [NSEvent doubleClickInterval]; }
 
 // 私有事件源和标记用于阻止本机接收的移动再次转发。
-int mf_post(int kind, int button, int x, int y, int clicks, int vertical, int horizontal) {
+int mf_post(int kind, int button, int x, int y, int clicks, int vertical, int horizontal, int mods) {
     @autoreleasepool {
         static CGEventSourceRef source;
         if (!source) {
@@ -71,6 +72,7 @@ int mf_post(int kind, int button, int x, int y, int clicks, int vertical, int ho
             }
         }
         if (!event) return 0;
+        if (mods >= 0) mfAddMouseModifiers(event, mods, CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState));
         CGEventSetIntegerValueField(event,kCGEventSourceUserData,injectedTag);
         CGEventPost(kCGHIDEventTap, event);
         CFRelease(event);
@@ -78,6 +80,69 @@ int mf_post(int kind, int button, int x, int y, int clicks, int vertical, int ho
     }
 }
 
+
+int mf_post_key(int code, int down, int mods, int repeat) {
+    @autoreleasepool {
+        if (down && IsSecureEventInputEnabled()) return 0;
+        static CGEventSourceRef keyboard;
+        if (!keyboard) {
+            keyboard = CGEventSourceCreate(kCGEventSourceStatePrivate);
+            if (!keyboard) return 0;
+            CGEventSourceSetLocalEventsSuppressionInterval(keyboard, 0);
+            CGEventSourceSetUserData(keyboard, injectedTag);
+        }
+        CGEventRef event = mfMakeKey(keyboard, code, down, mods, repeat);
+        if (!event) return 0;
+        CGEventSetIntegerValueField(event, kCGEventSourceUserData, injectedTag);
+        CGEventPost(kCGHIDEventTap, event);
+        CFRelease(event);
+        return 1;
+    }
+}
+
+static CFMachPortRef keyTap;
+static CFRunLoopSourceRef keySource;
+
+static CGEventRef keyEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e, void *ctx) {
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        mfKeyboardReady(0);
+        return e;
+    }
+    if (!e || CGEventGetIntegerValueField(e, kCGEventSourceUserData) == injectedTag ||
+        IsSecureEventInputEnabled()) return e;
+    CGKeyCode code = (CGKeyCode)CGEventGetIntegerValueField(e, kCGKeyboardEventKeycode);
+    bool down = type == kCGEventFlagsChanged ? mfModifierDown(code, CGEventGetFlags(e)) : type == kCGEventKeyDown;
+    return mfKey(code, down) ? NULL : e;
+}
+
+static void stopKeyTap(void) {
+    if (keySource) {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), keySource, kCFRunLoopCommonModes);
+        CFRelease(keySource);
+        keySource = NULL;
+    }
+    if (keyTap) {
+        CFMachPortInvalidate(keyTap);
+        CFRelease(keyTap);
+        keyTap = NULL;
+    }
+}
+
+// 与鼠标独立，未选择键盘共享时不安装键盘事件监听器。
+static bool updateKeyTap(bool enabled) {
+    if (enabled && keyTap && CGEventTapIsEnabled(keyTap)) return true;
+    stopKeyTap();
+    if (!enabled) return false;
+    CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp)
+        | CGEventMaskBit(kCGEventFlagsChanged);
+    keyTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, keyEvent, NULL);
+    if (!keyTap) return false;
+    keySource = CFMachPortCreateRunLoopSource(NULL, keyTap, 0);
+    if (!keySource) { stopKeyTap(); return false; }
+    CFRunLoopAddSource(CFRunLoopGetMain(), keySource, kCFRunLoopCommonModes);
+    CGEventTapEnable(keyTap, true);
+    return CGEventTapIsEnabled(keyTap);
+}
 
 void mf_screen(int *w, int *h) {
     CGRect frame = CGDisplayBounds(CGMainDisplayID());
@@ -192,13 +257,18 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
     if (mfNeedsTap() && ready) ready = installTap();
     else stopTap();
     mfEnvironment(ready);
+    mfKeyboardReady(updateKeyTap(ready && mfNeedsKeyboard() && !IsSecureEventInputEnabled()));
     [self refreshMenus];
     int state = mfMenuState();
     self.pauseItem.title = state == 1 ? label(@"resume") : label(@"pause");
     NSArray *icons = @[@"cursorarrow", @"pause.circle", @"cursorarrow.motionlines", @"cursorarrow.rays", @"hand.point.up.left"];
     NSArray *labels = @[@"waiting", @"paused", @"controlling", @"connected", @"receiving"];
-    self.status.button.image = [NSImage imageWithSystemSymbolName:icons[state] accessibilityDescription:@"MouseFerry"];
-    self.status.button.toolTip = [@"MouseFerry · " stringByAppendingString:label(labels[state])];
+    char *input = mfKeyboardLabel();
+    NSString *destination = [NSString stringWithUTF8String:input];
+    free(input);
+    NSString *symbol = destination.length ? @"keyboard" : icons[state];
+    self.status.button.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:@"MouseFerry"];
+    self.status.button.toolTip = [@"MouseFerry · " stringByAppendingString:destination.length ? destination : label(labels[state])];
 }
 - (void)systemChanged:(NSNotification *)n {
     NSString *name = n.name;
@@ -301,6 +371,7 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
 }
 - (void)applicationWillTerminate:(NSNotification *)n {
     mfQuit();
+    stopKeyTap();
     stopTap();
     if (shortcut) UnregisterEventHotKey(shortcut);
 }

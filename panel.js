@@ -92,7 +92,7 @@ function setModal(type,title) {
   text("dialogTitle",title)
   if(modal===type&&dialog.open)return
   modal=type
-  for(const id of ["help","manage","forgetDialog","resetDialog","tuning","discover","pairDialog"]){
+  for(const id of ["help","manage","forgetDialog","resetDialog","keyboardDialog","tuning","discover","pairDialog"]){
     show(id,id===type||(type==="pair"&&id==="pairDialog"))
   }
   if(!dialog.open)dialog.showModal()
@@ -238,8 +238,9 @@ function renderRoster(v){
     const ip=self?v.addresses?.[0]:peer?.device.ip
     const tag=n.slot===1&&v.peers.length&&(!v.guest||v.online)?t("manager"):""
     const state=!n.online?t("disconnected"):!n.ready?t("notReady"):""
-    meta.lastElementChild.textContent=[n.platform,state||tag,ip].filter(Boolean).join(" · ")
-    meta.title=[n.name,n.platform,state||tag,ip].filter(Boolean).join(" · ")
+    const rtt=v.latency?.[n.slot], elapsed=rtt?rtt+" ms":""
+    meta.lastElementChild.textContent=[n.platform,state||tag,elapsed,ip].filter(Boolean).join(" · ")
+    meta.title=[n.name,n.platform,state||tag,ip,elapsed&&t("roundTrip")+" "+elapsed].filter(Boolean).join(" · ")
     const index=v.desk.tiles.findIndex(q=>q.slot===n.slot)
     meta.disabled=index<0
     meta.onclick=()=>{selected=index;resetView();paint()}
@@ -263,6 +264,57 @@ function renderRoster(v){
   roster.scrollTop=old
   text("count",v.desk.nodes.length+" / 8")
 }
+function keyPeers(v) {
+  return v.desk.nodes.filter(n=>n.slot!==v.self&&n.online&&n.ready&&n.key_id)
+}
+function renderKeyboard(v) {
+  const k=v.keyboard||{}, toggle=$("keyboardToggle")
+  const peers=keyPeers(v), target=v.desk.nodes.find(n=>n.slot===k.focus)
+  toggle.checked=!!k.enabled
+  toggle.disabled=!k.enabled&&(!peers.length||v.remote||v.paused||!v.ready)
+  const hint=v.paused?t("pauseHint"):
+    !k.enabled&&v.remote?t("keyboardLocalOnly"):
+    !peers.length?(v.online?t("keyboardUpgrade"):t("keyboardConnect")):
+    !k.enabled?t("keyboardOff"):
+    !k.ready?t("keyboardPermission"):
+    !k.mask?t("keyboardWaiting"):
+    !target?t("keyboardMove"):
+    t("keyboardTo")+" · "+(target.slot===v.self?t("keyboardLocal"):target.name)
+  text("keyboardHint",hint)
+  $("keyboardHint").title=hint
+  $("keyboardHint").classList.toggle("active",!!k.enabled&&!!target&&!v.paused)
+  if(modal==="keyboardDialog"&&toggle.disabled)closeDialog()
+}
+function chosenKeyPeers(){
+  return all("#keyboardDevices input:checked").map(el=>el.value)
+}
+$("keyboardDevices").onchange=()=>{$("confirmKeyboard").disabled=chosenKeyPeers().length===0}
+$("keyboardToggle").onchange=()=>{
+  const enabled=current.keyboard?.enabled
+  $("keyboardToggle").checked=!!enabled
+  if(enabled){send("keyboard",{key_peers:[]});return}
+  const list=$("keyboardDevices")
+  list.replaceChildren()
+  for(const n of keyPeers(current)){
+    const row=document.createElement("label"), box=document.createElement("input")
+    const name=document.createElement("strong"),details=document.createElement("small")
+    box.type="checkbox"
+    box.value=n.key_id
+    name.textContent=n.slot+" · "+n.name
+    details.textContent=n.platform+" · "+n.key_id.slice(0,8).toUpperCase()
+    row.append(box,name,details)
+    list.append(row)
+  }
+  $("confirmKeyboard").disabled=true
+  setModal("keyboardDialog",t("keyboardFollow"))
+}
+$("confirmKeyboard").onclick=()=>{
+  const ids=chosenKeyPeers()
+  if(!ids.length||current.remote)return
+  closeDialog()
+  send("keyboard",{key_peers:ids})
+}
+
 function renderConnection(v){
   const paired=v.peers.length>0
   const [label,style]=v.paused?[t("paused"),"paused"]:
@@ -498,7 +550,7 @@ window.receive=v=>{
     sliding=null
     $("canvas").classList.remove("dragging")
     draft=editFrom(v.desk)
-    if(editingGuard||modal==="resetDialog")closeDialog()
+    if(editingGuard||modal==="resetDialog"||modal==="keyboardDialog")closeDialog()
     if(!current||v.self!==current.self||v.desk.tiles.length!==current.desk.tiles.length){
       selected=Math.max(0,v.desk.tiles.findIndex(q=>q.slot===v.self))
       resetView()
@@ -507,6 +559,7 @@ window.receive=v=>{
   renderLanguage(v)
   show("main",true)
   renderConnection(v)
+  renderKeyboard(v)
   renderPair(v)
   current=v
   paint()

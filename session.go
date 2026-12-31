@@ -94,7 +94,9 @@ func (a *station) finish(l *link, err error) {
 		a.rebuildLocked()
 	}
 	// 在线连接意外断开时让管理机马上重试一次，拨号失败仍等下一轮扫描。
-	if a.manual[l.expected] != "" || l.online && failed && !a.Guest {
+	d, seen := a.devices[l.expected]
+	changed := seen && d.IP != l.ip && time.Since(d.seen) < 8*time.Second
+	if a.manual[l.expected] != "" || (l.online || changed) && failed && !a.Guest {
 		a.signal()
 	}
 }
@@ -117,7 +119,7 @@ func (a *station) runSession(c *tls.Conn, l *link, id string) error {
 	a.mu.Lock()
 	local, ready := a.monitors, a.ready
 	a.mu.Unlock()
-	hello := packet{Type: "hello", Name: a.name, Displays: local, Ready: ready, Platform: a.platform}
+	hello := packet{Type: "hello", Keys: a.keyDst.send != nil && l.protocol == controlProtocol, Name: a.name, Displays: local, Ready: ready, Platform: a.platform}
 	// TLS 1.3 客户端握手返回时，对端可能还在验证客户端身份。先等接收端确认。
 	if l.incoming {
 		if err := w.write(hello); err != nil {
@@ -244,12 +246,14 @@ func (a *station) share(l *link, w *wire, peer device, hello packet) error {
 			a.message = "addressSaveError"
 		}
 	}
-	l.ready, l.monitors = hello.Ready, hello.Displays
+	l.ready, l.monitors, l.keys = hello.Ready, hello.Displays, hello.Keys
 	if !a.Guest {
 		l.online = true
 		a.rebuildLocked()
 	}
 	a.mu.Unlock()
+	w.rtt = &l.rtt
+	w.alive = make(chan packet, 4)
 	return w.stream(l.out, func(p packet) error {
 		a.mu.Lock()
 		defer a.mu.Unlock()

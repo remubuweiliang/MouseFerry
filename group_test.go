@@ -288,7 +288,7 @@ func TestCrossingBetweenMembersInAnEightComputerGroup(t *testing.T) {
 }
 func TestLocalButtonHeldDuringLongDragKeepsPriority(t *testing.T) {
 	c := capture{}
-	c.arm(newPointer(exampleBoard(), 1), make(chan packet, 2), func() {})
+	c.arm(newPointer(exampleBoard(), 1), newPacketQueue(2), func() {})
 	c.event(input{x: 100, y: 100, button: 1, down: true})
 	c.mu.Lock()
 	c.recent = time.Now().Add(-time.Second)

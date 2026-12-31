@@ -20,6 +20,7 @@ let cases: [(String, Int, Int)] = [
     ("language-windows", 1000, 690), ("language-mac", 780, 580), ("language-compact", 420, 680),
     ("help-windows", 940, 680), ("help-mac", 780, 580), ("help-compact", 420, 680),
     ("permission-zh-Hans", 1000, 690), ("permission-zh-Hant", 820, 600), ("permission-en", 750, 550),
+    ("keyboard-zh-Hans",1000,690), ("keyboard-zh-Hant",810,590), ("keyboard-en",420,680),
     ("docs-zh-Hans", 1080, 720), ("docs-zh-Hant",1080,720), ("docs-en",1080,720)
 ]
 let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1000, height: 690), configuration: config)
@@ -63,7 +64,7 @@ for (key, path) in [("/*STYLE*/","panel.css"),("/*GEOMETRY*/","layout.js"),("/*P
     html = try html.replacingOccurrences(of:key, with:read(path))
 }
 html = html.replacingOccurrences(of:"/*LANGUAGES*/",with:"{\(translations)}")
-html = html.replacingOccurrences(of:"<!--VERSION-->",with:"0.3.4-test")
+html = html.replacingOccurrences(of:"<!--VERSION-->",with:"0.4.0-test")
 html = html.replacingOccurrences(of:"<!--INSTALL_DIR-->",with:#"D:\常用工具\Applications &amp; Software\MouseFerry"#)
 web.loadHTMLString(html,baseURL:nil)
 DispatchQueue.main.asyncAfter(deadline:.now()+35) { fail("WebKit timeout") }

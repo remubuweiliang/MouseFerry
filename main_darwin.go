@@ -47,11 +47,21 @@ func main() {
 	interval := time.Duration(float64(C.mf_double_click()) * float64(time.Second))
 	mac.inject = func(seq []mouseInput) error {
 		origin, extent := mac.dst.origin, mac.dst.screen
+		mods := -1
+		if mac.keyMasks[mac.self] != 0 {
+			mods = int(mac.keyDst.mods)
+		}
 		for _, raw := range seq {
 			e := translator.translate(raw, origin, extent, time.Now(), interval)
-			if C.mf_post(C.int(e.kind), C.int(e.button), C.int(e.x), C.int(e.y), C.int(e.clicks), C.int(e.vertical), C.int(e.horizontal)) == 0 {
+			if C.mf_post(C.int(e.kind), C.int(e.button), C.int(e.x), C.int(e.y), C.int(e.clicks), C.int(e.vertical), C.int(e.horizontal), C.int(mods)) == 0 {
 				return errors.New("macOS 鼠标事件创建失败")
 			}
+		}
+		return nil
+	}
+	mac.keyDst.send = func(k keyStroke) error {
+		if C.mf_post_key(C.int(macCode(k.Key)), flag(k.Down), C.int(k.Mods), flag(k.Repeat)) == 0 {
+			return errors.New("macOS 拒绝了键盘输入")
 		}
 		return nil
 	}
@@ -78,6 +88,23 @@ func mfMouse(x, y, dx, dy, button, down, drag, precise, lx, ly, px, py C.int) C.
 		x: int(x), y: int(y), dx: int(dx), dy: int(dy), button: int(button), down: down != 0, held: drag != 0,
 		wheelX: -wheelDelta(precise != 0, int(lx), int(px)), wheelY: wheelDelta(precise != 0, int(ly), int(py)),
 	}))
+}
+
+//export mfKeyboardLabel
+func mfKeyboardLabel() *C.char { return C.CString(mac.keyboardLabel()) }
+
+//export mfNeedsKeyboard
+func mfNeedsKeyboard() C.int { return flag(mac.keyboardWanted()) }
+
+//export mfKeyboardReady
+func mfKeyboardReady(ready C.int) { mac.keyboardReady(ready != 0) }
+
+//export mfKey
+func mfKey(code, down C.int) C.int {
+	if code < 0 || code > 255 {
+		return 0
+	}
+	return flag(mac.capture.key(fromMac(uint8(code)), down != 0))
 }
 
 //export mfText

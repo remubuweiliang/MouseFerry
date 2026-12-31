@@ -97,6 +97,10 @@ func (a *station) remember(ip string, data []byte) bool {
 	if _, ok := a.devices[d.ID]; !ok && len(a.devices) >= 64 {
 		return false
 	}
+	// 仅新的、已配对设备的候选地址值得唤醒拨号。认证成功前不修改保存的地址。
+	if i := a.find(d.ID); i >= 0 && a.links[d.ID] == nil && ip != a.Trusted[i].Device.IP && ip != a.devices[d.ID].IP {
+		a.signal()
+	}
 	a.devices[d.ID] = found{d, time.Now()}
 	return true
 }
@@ -249,10 +253,18 @@ func (a *station) search(ctx context.Context, bands []netip.Prefix) {
 	}
 }
 
+func listenWorker[T any](socket T, run func(T)) <-chan struct{} {
+	done := make(chan struct{})
+	go func() { defer close(done); run(socket) }()
+	return done
+}
+
 func (a *station) network(ctx context.Context) {
 	var tcp net.Listener
 	var udp *net.UDPConn
+	var tcpDone, udpDone <-chan struct{}
 	stopListening := func() {
+		tcpDone, udpDone = nil, nil
 		if tcp != nil {
 			tcp.Close()
 			tcp = nil
@@ -289,13 +301,13 @@ func (a *station) network(ctx context.Context) {
 			if tcp == nil {
 				tcp, _ = net.Listen("tcp4", ":"+servicePort)
 				if tcp != nil {
-					go a.serve(tcp)
+					tcpDone = listenWorker(tcp, a.serve)
 				}
 			}
 			if udp == nil && tcp != nil {
 				udp, _ = net.ListenUDP("udp4", &net.UDPAddr{Port: discoveryPort})
 				if udp != nil {
-					go a.announce(udp)
+					udpDone = listenWorker(udp, a.announce)
 				}
 			}
 			if tcp == nil {
@@ -314,6 +326,12 @@ func (a *station) network(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-a.wake:
+		case <-tcpDone:
+			tcp.Close()
+			tcp, tcpDone = nil, nil
+		case <-udpDone:
+			udp.Close()
+			udp, udpDone = nil, nil
 		case <-timer.C:
 		}
 	}

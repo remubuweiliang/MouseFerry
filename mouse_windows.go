@@ -83,12 +83,15 @@ const (
 )
 
 type winMouse struct {
-	app     *station
-	thread  uintptr
-	hook    uintptr
-	source  winSource
-	failed  atomic.Bool
-	warping bool
+	app       *station
+	thread    uintptr
+	hook      uintptr
+	keyHook   uintptr
+	keyActive atomic.Bool
+	window    uintptr
+	source    winSource
+	failed    atomic.Bool
+	warping   bool
 }
 
 func (m *winMouse) post(msg uint32, x, y int) {
@@ -122,8 +125,16 @@ func (m *winMouse) run(ready, stopped chan struct{}) {
 	user32.NewProc("PeekMessageW").Call(uintptr(unsafe.Pointer(&event)), 0, 0, 0, 0)
 	m.thread = uintptr(windows.GetCurrentThreadId())
 	callback := windows.NewCallback(m.callback)
+	keyCallback := windows.NewCallback(m.onKey)
 	module, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
+	stopKeyboard := func() {
+		if m.keyHook != 0 {
+			user32.NewProc("UnhookWindowsHookEx").Call(m.keyHook)
+			m.keyHook = 0
+		}
+	}
 	unhook := func() {
+		stopKeyboard()
 		if m.hook != 0 {
 			user32.NewProc("UnhookWindowsHookEx").Call(m.hook)
 			m.hook = 0
@@ -148,6 +159,15 @@ func (m *winMouse) run(ready, stopped chan struct{}) {
 				if m.hook != 0 {
 					m.source.position, m.source.tracked = winCursorPos()
 				}
+			}
+			if event.L == 0 || m.hook == 0 {
+				stopKeyboard()
+			} else if m.keyHook == 0 {
+				m.keyHook, _, _ = user32.NewProc("SetWindowsHookExW").Call(13, keyCallback, module, 0)
+			}
+			// 钩子线程不能等待设备锁，SendInput 会同步等待该线程处理回调。
+			if old := m.keyActive.Swap(m.keyHook != 0); old != (m.keyHook != 0) {
+				user32.NewProc("PostMessageW").Call(m.window, 0x0113, 2, 0)
 			}
 		case mousePark, mouseReturn:
 			m.reposition(point{int(event.W), int(event.L)}, event.Message == mousePark)
@@ -187,7 +207,7 @@ func (m *winMouse) reposition(to point, park bool) {
 }
 
 func (p *winPanel) startMouse() func() {
-	m := &winMouse{app: p.app}
+	m := &winMouse{app: p.app, window: p.hwnd}
 	ready, stopped := make(chan struct{}), make(chan struct{})
 	go m.run(ready, stopped)
 	<-ready
@@ -215,10 +235,15 @@ func (p *winPanel) refreshMouse() {
 	a.mu.Lock()
 	enabled := len(a.Trusted) > 0 && a.available()
 	a.mu.Unlock()
+	keyboard := 0
+	if enabled && a.keyboardWanted() {
+		keyboard = 1
+	}
 	if enabled {
-		p.mouse.post(mouseArm, 1, 0)
+		p.mouse.post(mouseArm, 1, keyboard)
 	} else {
 		p.mouse.post(mouseArm, 0, 0)
 	}
 	a.displaysChanged(winDisplays(), !p.mouse.failed.Load())
+	a.keyboardReady(keyboard != 0 && p.mouse.keyActive.Load())
 }

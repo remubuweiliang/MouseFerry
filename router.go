@@ -27,15 +27,19 @@ func (a *station) rebuildLocked() {
 	if connected && a.ready {
 		a.armLocked()
 	}
+	if connected {
+		a.updateGrantsLocked()
+	}
 }
 func (a *station) armLocked() {
 	origin, extent := bounds(a.monitors)
-	a.dst = target{screen: extent, origin: origin, monitors: a.monitors, send: a.inject}
+	// 锁屏期间系统可能拒绝抬键，重建布局也要保留尚未释放的键。
+	a.dst = target{screen: extent, origin: origin, monitors: a.monitors, send: a.inject, buttons: a.dst.buttons}
 	var links []*link
 	for _, l := range a.links {
 		links = append(links, l)
 	}
-	a.capture.arm(newPointer(a.desk, a.self), a.localPackets, func() {
+	a.generation = a.capture.arm(newPointer(a.desk, a.self), a.localPackets, func() {
 		for _, l := range links {
 			l.cancel()
 		}
@@ -43,6 +47,10 @@ func (a *station) armLocked() {
 }
 func (a *station) releaseLocked() {
 	a.capture.disarm()
+	a.generation = 0
+	a.releaseKeysLocked()
+	a.keyFocus, a.keyEpoch = 0, 0
+	a.keyMasks = [maxMachines + 1]uint8{}
 	if err := a.dst.release(); err != nil {
 		a.message = "inputFailed"
 	}
@@ -67,9 +75,16 @@ func (a *station) installBoardLocked(l *link, p packet) error {
 	}
 	var self []monitor
 	seen := [maxMachines + 1]bool{}
+	ids := map[string]bool{}
 	for _, n := range d.Nodes {
 		if n.Slot < 1 || n.Slot > maxMachines || seen[n.Slot] || len(n.Name) > 192 || n.Speed < 50 || n.Speed > 300 {
 			return errFrame
+		}
+		if n.KeyID != "" {
+			if !l.keys || !validID(n.KeyID) || ids[n.KeyID] || n.Slot == 1 && n.KeyID != l.expected || n.Slot == p.To && n.KeyID != a.id {
+				return errFrame
+			}
+			ids[n.KeyID] = true
 		}
 		seen[n.Slot] = true
 	}
@@ -92,36 +107,38 @@ func (a *station) installBoardLocked(l *link, p packet) error {
 	if a.ready {
 		a.armLocked()
 	}
+	if l.keys && a.keyReady {
+		a.syncKeyboardLocked()
+	}
 	return nil
 }
 func (l *link) send(p packet) bool {
 	if l == nil || !l.online || l.ctx.Err() != nil {
 		return false
 	}
-	select {
-	case l.out <- p:
+	if l.out.push(p) {
 		return true
-	default:
-		l.cancel()
-		return false
 	}
+	l.cancel()
+	return false
 }
 func (a *station) dispatchMouse() {
 	for {
 		select {
 		case <-a.done:
 			return
-		case p := <-a.localPackets:
+		case <-a.localPackets.ready:
+			p := a.localPackets.pop()
 			a.mu.Lock()
-			if a.available() && a.desk.Revision == p.Revision {
+			if a.available() && a.desk.Revision == p.Revision && p.generation == a.generation {
 				if p.Type == "take" {
 					a.dst.release()
 				}
 				if a.Guest {
-					if !a.links[a.Trusted[0].Device.ID].send(p) {
+					if !a.links[a.Trusted[0].Device.ID].send(p) && p.Type != "key" {
 						a.capture.restore(p.Seq)
 					}
-				} else if err := a.routeLocked(1, p); err != nil {
+				} else if err := a.routeLocked(1, p); err != nil && p.Type != "key" {
 					a.capture.restore(p.Seq)
 				}
 			}
@@ -142,6 +159,7 @@ func (a *station) sendToLocked(slot int, p packet) bool {
 }
 func (a *station) stopTurnLocked(turn packet) {
 	a.turn = packet{}
+	a.publishFocusLocked(0, false)
 	a.sendToLocked(turn.From, packet{Type: "stop", To: turn.From, From: turn.To, Seq: turn.Seq, Revision: turn.Revision})
 }
 
@@ -149,6 +167,10 @@ func (a *station) stopTurnLocked(turn packet) {
 func (a *station) routeLocked(from int, p packet) error {
 	if p.Revision != a.desk.Revision {
 		return nil
+	}
+	switch p.Type {
+	case "keyPrefs", "here", "arrived", "key":
+		return a.routeKeyboardLocked(from, p)
 	}
 	if p.From != 0 || !a.desk.live(from) || p.Seq == 0 || p.To == from || !a.desk.live(p.To) {
 		return errFrame
@@ -158,7 +180,12 @@ func (a *station) routeLocked(from int, p packet) error {
 	switch p.Type {
 	case "take":
 		if r.Seq == p.Seq && r.To == from && r.From == p.To {
+			// 拒绝进入也会发 take。只有已确认接收过鼠标的设备才能凭 take 收回键盘。
+			accepted := a.turnAccepted
 			a.stopTurnLocked(r)
+			if accepted {
+				a.publishFocusLocked(from, false)
+			}
 		}
 		return nil
 	case "enter", "pointer":
@@ -171,6 +198,8 @@ func (a *station) routeLocked(from int, p packet) error {
 				return nil
 			}
 			a.turn = p
+			a.turnAccepted = false
+			a.publishFocusLocked(0, false)
 		}
 	case "leave":
 	default:
@@ -185,6 +214,14 @@ func (a *station) routeLocked(from int, p packet) error {
 	}
 	if p.Type == "leave" {
 		a.turn = packet{}
+		a.publishFocusLocked(from, false)
+	} else if a.turn.Seq != 0 {
+		if p.Type == "enter" && p.To == 1 {
+			a.turnAccepted = true
+		}
+		if a.turnAccepted && a.keyFocus == 0 && a.keyMasks[p.To] != 0 {
+			a.publishFocusLocked(p.To, false)
+		}
 	}
 	return nil
 }
@@ -192,8 +229,14 @@ func (a *station) receiveLocked(p packet) error {
 	if p.Revision != a.desk.Revision {
 		return nil
 	}
+	if p.Type == "focus" {
+		return a.acceptFocusLocked(p)
+	}
 	if p.To != a.self || p.From == a.self || !a.desk.live(p.From) || p.Seq == 0 {
 		return errFrame
+	}
+	if p.Type == "key" {
+		return a.receiveKeyLocked(p)
 	}
 	if p.Type == "stop" {
 		a.capture.restore(p.Seq)
@@ -213,11 +256,18 @@ func (a *station) receiveLocked(p packet) error {
 	} else if !a.capture.receiving() {
 		return nil
 	}
+	if p.Buttons != 0 && a.keyDst.flushCtrl(false) != nil {
+		a.releaseKeysLocked()
+		a.message = "inputFailed"
+	}
 	if err := a.dst.apply(p); err != nil {
 		a.dst.release()
 		a.capture.endInbound()
 		a.message = "inputFailed"
 		return err
+	}
+	if p.Type == "enter" && a.Guest && len(a.keyPeers) != 0 && a.links[a.Trusted[0].Device.ID].keys {
+		a.links[a.Trusted[0].Device.ID].send(packet{Type: "arrived", To: p.From, Seq: p.Seq, Revision: p.Revision})
 	}
 	if p.Type == "leave" {
 		a.capture.endInbound()

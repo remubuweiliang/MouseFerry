@@ -204,7 +204,7 @@ func TestSeamlessWindowsSinglePixelAtClippedEdge(t *testing.T) {
 func TestReverseMotionInsideLeftDisplayKeepsMacHidden(t *testing.T) {
 	d := exampleBoard()
 	d.Tiles[1] = fixtureTile(2, -345, 45, fixtureMonitor("pc", 0, 0, 1920, 1080, 345, 194))
-	out := make(chan packet, 1)
+	out := newPacketQueue(1)
 	var visibility []bool
 	c := capture{cursor: func(hide bool, _ point) { visibility = append(visibility, hide) }}
 	c.arm(newPointer(d, 1), out, func() { t.Fatal("unexpected disconnect") })
@@ -213,7 +213,7 @@ func TestReverseMotionInsideLeftDisplayKeepsMacHidden(t *testing.T) {
 		if !c.event(e) {
 			t.Fatal("event leaked to source desktop", e)
 		}
-		return <-out
+		return takeTest(out)
 	}
 	if p := event(input{x: 0, y: 600, dx: -10}); p.Type != "enter" || p.X != 1913 {
 		t.Fatal("entry on the wrong edge", p)

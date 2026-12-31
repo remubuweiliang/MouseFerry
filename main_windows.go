@@ -131,6 +131,7 @@ func main() {
 		return
 	}
 	app.inject = inject
+	app.keyDst.send = injectKey
 	panel := &winPanel{app: app}
 	if err = panel.open(); err != nil {
 		dialog(err.Error())
@@ -219,11 +220,15 @@ func (p *winPanel) open() error {
 }
 func (p *winPanel) updateTrayTip() {
 	tip := p.app.localize("trayTip")
+	if destination := p.app.keyboardLabel(); destination != "" {
+		tip = "MouseFerry · " + destination
+	}
 	if p.tip == tip {
 		return
 	}
 	p.tip = tip
 	copy(p.tray.Tip[:], windows.StringToUTF16(tip))
+	p.tray.Tip[len(p.tray.Tip)-1] = 0
 	if p.inTray {
 		notifyIcon.Call(1, uintptr(unsafe.Pointer(&p.tray)))
 	}
@@ -282,6 +287,7 @@ func (p *winPanel) windowProc(hwnd, msg, w, l uintptr) uintptr {
 	case 0x007e, 0x0113: // WM_DISPLAYCHANGE / WM_TIMER
 		if msg == 0x007e || w == 2 {
 			p.refreshMouse()
+			p.updateTrayTip()
 		}
 	case 0x02b1: // WM_WTSSESSION_CHANGE
 		switch w {

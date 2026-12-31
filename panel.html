@@ -102,8 +102,11 @@
     </div>
    </section>
    <section class="card security">
-    <div class="section-title"><svg class="icon"><use href="#i-lock"/></svg><h2 data-i18n="access"></h2></div>
-    <p data-i18n="accessHint"></p>
+    <label class="section-title keyboard-setting" for="keyboardToggle">
+     <svg class="icon"><use href="#i-key"/></svg><span data-i18n="keyboardFollow"></span>
+     <input type="checkbox" role="switch" id="keyboardToggle" aria-describedby="keyboardHint" disabled>
+    </label>
+    <p id="keyboardHint" aria-live="polite"></p>
    </section>
   </aside>
  </div>
@@ -147,6 +150,15 @@
   <button id="approve" class="primary full" data-i18n="allowControl"></button>
   <p class="countdown" id="time"></p>
  </div>
+ <div id="keyboardDialog" hidden>
+  <p data-i18n="keyboardScope"></p>
+  <div id="keyboardDevices"></div>
+  <p class="key-notice" data-i18n="keyboardPrivacy"></p>
+  <div class="buttons">
+   <button class="secondary" data-action="close" data-i18n="cancel"></button>
+   <button class="primary" id="confirmKeyboard" data-i18n="keyboardAllow" disabled></button>
+  </div>
+ </div>
  <div id="resetDialog" hidden>
   <p data-i18n="resetHint"></p>
   <div class="buttons">
@@ -164,6 +176,8 @@
    <li data-i18n="helpPair"></li>
    <li data-i18n="helpPermission"></li>
    <li data-i18n="helpLayout"></li>
+   <li data-i18n="helpKeyboard"></li>
+   <li data-i18n="accessHint"></li>
    <li data-i18n="helpNetwork"></li>
    <li data-i18n="helpEmergency"></li>
    <li data-i18n="helpLanguage"></li>

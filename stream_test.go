@@ -119,12 +119,12 @@ func TestStreamPreservesButtonsAndStopsAtDisconnect(t *testing.T) {
 	a, b := newWire(c), newWire(s)
 	defer a.Close()
 	defer b.Close()
-	out := make(chan packet, 64)
-	out <- packet{Type: "enter"}
+	out := newPacketQueue(64)
+	out.push(packet{Type: "enter"})
 	for i := 0; i < 32; i++ {
-		out <- packet{Type: "pointer", Buttons: uint8(i % 2), X: i}
+		out.push(packet{Type: "pointer", Buttons: uint8(i % 2), X: i})
 	}
-	out <- packet{Type: "leave"}
+	out.push(packet{Type: "leave"})
 	done := make(chan error, 1)
 	go func() { done <- a.stream(out, nil, time.Second) }()
 	var got []string
@@ -178,15 +178,15 @@ func TestNoDuplicateClicksWhenMovesCoalesce(t *testing.T) {
 	a, b := newWire(c), newWire(s)
 	defer a.Close()
 	defer b.Close()
-	out := make(chan packet, 520)
-	out <- packet{Type: "enter", X: 1, Y: 1}
-	out <- packet{Type: "pointer", Buttons: 1, X: 1, Y: 1}
+	out := newPacketQueue(520)
+	out.push(packet{Type: "enter", X: 1, Y: 1})
+	out.push(packet{Type: "pointer", Buttons: 1, X: 1, Y: 1})
 	for i := 2; i <= 500; i++ {
-		out <- packet{Type: "pointer", Buttons: 1, X: i, Y: 1}
+		out.push(packet{Type: "pointer", Buttons: 1, X: i, Y: 1})
 	}
-	out <- packet{Type: "pointer", Buttons: 1, X: 500, WheelX: 120, WheelY: -240}
-	out <- packet{Type: "pointer", X: 500}
-	out <- packet{Type: "leave"}
+	out.push(packet{Type: "pointer", Buttons: 1, X: 500, WheelX: 120, WheelY: -240})
+	out.push(packet{Type: "pointer", X: 500})
+	out.push(packet{Type: "leave"})
 	sent := make(chan error, 1)
 	go func() { sent <- a.stream(out, nil, 2*time.Second) }()
 	var clicks []uint32
@@ -256,6 +256,7 @@ func TestStreamSkipsStaleMotionWithoutMovingClicks(t *testing.T) {
 	for x := 42; x <= 48; x++ {
 		send(packet{Type: "pointer", X: x, Buttons: 1})
 	}
+	send(packet{Type: "key", Key: keyShift, Down: true})
 	send(packet{Type: "pointer", X: 49})
 	send(packet{Type: "pointer", X: 50})
 	send(packet{Type: "pointer", X: 51, WheelY: 120})
@@ -267,7 +268,7 @@ func TestStreamSkipsStaleMotionWithoutMovingClicks(t *testing.T) {
 	if err := <-result; err != io.EOF {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(events) != "[40:0:0 41:1:0 48:1:0 49:0:0 50:0:0 51:0:120 52:0:0 53:0:0]" {
+	if fmt.Sprint(events) != "[40:0:0 41:1:0 48:1:0 0:0:0 49:0:0 50:0:0 51:0:120 52:0:0 53:0:0]" {
 		t.Fatalf("stale movement or changed click sequence %v", events)
 	}
 }

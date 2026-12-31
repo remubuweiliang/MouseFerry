@@ -6,15 +6,18 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 type wire struct {
 	net.Conn
-	in *bufio.Reader
+	in    *bufio.Reader
+	alive chan packet
+	rtt   *atomic.Int64
 }
 
-func newWire(c net.Conn) *wire { return &wire{c, bufio.NewReaderSize(c, 65536)} }
+func newWire(c net.Conn) *wire { return &wire{Conn: c, in: bufio.NewReaderSize(c, 65536)} }
 func readPacket(r *bufio.Reader) (packet, error) {
 	data, err := r.ReadSlice('\n')
 	if err != nil {
@@ -43,7 +46,7 @@ func (p packet) sameRoute(q packet) bool {
 	return p.Revision == q.Revision && p.Seq == q.Seq && p.From == q.From && p.To == q.To
 }
 
-func (w *wire) stream(out <-chan packet, handle func(packet) error, timeout time.Duration) error {
+func (w *wire) stream(out *packetQueue, handle func(packet) error, timeout time.Duration) error {
 	stop := make(chan struct{})
 	in := make(chan packet, 64)
 	var workers sync.WaitGroup
@@ -83,7 +86,9 @@ func (w *wire) stream(out <-chan packet, handle func(packet) error, timeout time
 		if err := handle(p); err != nil {
 			return err
 		}
-		buttons = p.Buttons
+		if p.Type == "pointer" || p.Type == "enter" || p.Type == "leave" {
+			buttons = p.Buttons
+		}
 	}
 	return readErr
 }
@@ -98,6 +103,12 @@ func (w *wire) readFrames(in chan<- packet, stop <-chan struct{}, timeout time.D
 			return err
 		}
 		if p.Type == "alive" {
+			if p.Seq != 0 || p.Echo != 0 {
+				select {
+				case w.alive <- p:
+				default:
+				}
+			}
 			continue
 		}
 		select {
@@ -108,13 +119,26 @@ func (w *wire) readFrames(in chan<- packet, stop <-chan struct{}, timeout time.D
 	}
 }
 
-func (w *wire) transmit(out <-chan packet, stop <-chan struct{}, timeout time.Duration) error {
+func (w *wire) transmit(out *packetQueue, stop <-chan struct{}, timeout time.Duration) error {
+	var ready <-chan struct{}
+	if out != nil {
+		ready = out.ready
+	}
 	heartbeat := time.NewTicker(timeout / 4)
 	defer heartbeat.Stop()
 	var buttons uint8
 	var pending packet
 	var flush <-chan time.Time
 	var last time.Time
+	var timer *time.Timer
+	var pulse uint64
+	var measured time.Time
+	var awaiting uint64
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	send := func(p packet) error {
 		if err := w.SetWriteDeadline(time.Now().Add(timeout / 2)); err != nil {
 			return err
@@ -126,8 +150,29 @@ func (w *wire) transmit(out <-chan packet, stop <-chan struct{}, timeout time.Du
 		case <-stop:
 			return nil
 		case <-heartbeat.C:
-			if err := send(packet{Type: "alive"}); err != nil {
+			p := packet{Type: "alive"}
+			// 复用心跳。只用本地单调时钟测量往返时间，旧版忽略序号。
+			if w.rtt != nil && pulse%4 == 0 {
+				if awaiting != 0 {
+					w.rtt.Store(0)
+				}
+				awaiting = pulse + 1
+				measured = time.Now()
+				p.Seq = awaiting
+			}
+			pulse++
+			if err := send(p); err != nil {
 				return err
+			}
+		case p := <-w.alive:
+			if p.Echo != 0 && p.Echo == awaiting {
+				w.rtt.Store(max(1, time.Since(measured).Round(time.Millisecond).Milliseconds()))
+				awaiting = 0
+			}
+			if p.Seq != 0 {
+				if err := send(packet{Type: "alive", Echo: p.Seq}); err != nil {
+					return err
+				}
 			}
 		case <-flush:
 			if err := send(pending); err != nil {
@@ -135,13 +180,21 @@ func (w *wire) transmit(out <-chan packet, stop <-chan struct{}, timeout time.Du
 			}
 			last = time.Now()
 			flush = nil
-		case p := <-out:
+		case <-ready:
+			p := out.pop()
 			// 只合并连续移动，点击、抬起和滚动要按原始顺序发送。
 			move := p.movement(buttons) && (flush == nil || pending.sameRoute(p))
-			if move && (flush != nil || time.Since(last) < 4*time.Millisecond) {
+			const cadence = 4 * time.Millisecond
+			if move && (flush != nil || time.Since(last) < cadence) {
 				pending = p
 				if flush == nil {
-					flush = time.After(max(0, 4*time.Millisecond-time.Since(last)))
+					delay := max(0, cadence-time.Since(last))
+					if timer == nil {
+						timer = time.NewTimer(delay)
+					} else {
+						timer.Reset(delay)
+					}
+					flush = timer.C
 				}
 				continue
 			}
@@ -154,8 +207,15 @@ func (w *wire) transmit(out <-chan packet, stop <-chan struct{}, timeout time.Du
 			if err := send(p); err != nil {
 				return err
 			}
-			last = time.Now()
-			buttons = p.Buttons
+			// 进入、点击和滚动之后第一帧直接发送。只对连续移动限频。
+			if move {
+				last = time.Now()
+			} else {
+				last = time.Time{}
+			}
+			if p.Type == "pointer" || p.Type == "enter" || p.Type == "leave" {
+				buttons = p.Buttons
+			}
 		}
 	}
 }

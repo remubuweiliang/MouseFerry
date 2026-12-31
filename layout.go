@@ -101,6 +101,9 @@ func (d *board) appendMonitors(n node, ms []monitor) {
 
 func (a *station) makeDeskLocked() board {
 	self := node{Slot: 1, Name: a.name, Platform: a.platform, Online: true, Ready: a.ready, Speed: a.Speed}
+	if a.keyDst.send != nil {
+		self.KeyID = a.id
+	}
 	d := board{Revision: a.revision, Rules: a.Rules, Nodes: []node{self}}
 	d.appendMonitors(self, a.monitors)
 	if a.Guest {
@@ -111,6 +114,9 @@ func (a *station) makeDeskLocked() board {
 		n := node{Slot: m.Slot, Name: m.Device.Name, Platform: m.Device.Platform, Speed: m.Speed}
 		if l != nil && l.online && l.ctx.Err() == nil {
 			n.Online, n.Ready = true, l.ready
+			if l.keys {
+				n.KeyID = m.Device.ID
+			}
 			if n.Ready {
 				d.appendMonitors(n, l.monitors)
 			}

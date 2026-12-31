@@ -129,6 +129,7 @@ type tile struct {
 	Speed   int       `json:"speed"`
 }
 type node struct {
+	KeyID    string `json:"key_id,omitempty"`
 	Slot     int    `json:"slot"`
 	Name     string `json:"name"`
 	Platform string `json:"platform"`

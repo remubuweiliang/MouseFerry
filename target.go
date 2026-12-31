@@ -2,7 +2,7 @@ package main
 
 import "errors"
 
-// Windows x64/ARM64 的 INPUT + MOUSEINPUT 布局。程序只发送鼠标事件。
+// Windows x64/ARM64 的 INPUT + MOUSEINPUT 布局。
 type mouseInput struct {
 	Kind              uint32
 	_                 uint32
@@ -64,6 +64,11 @@ func (t *target) contains(x, y int) bool {
 	return false
 }
 func (t *target) apply(p packet) error {
+	if p.Type == "enter" && !t.active && t.buttons != 0 {
+		if err := t.release(); err != nil {
+			return err
+		}
+	}
 	if p.Type == "leave" && t.active {
 		if err := t.release(); err != nil {
 			return err

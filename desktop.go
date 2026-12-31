@@ -10,6 +10,7 @@ import (
 )
 
 type request struct {
+	KeyPeers []string   `json:"key_peers"`
 	Language *string    `json:"language"`
 	Op       string     `json:"op"`
 	IP       string     `json:"ip"`
@@ -54,6 +55,8 @@ func (a *station) dispatch(raw string) string {
 			} else {
 				err = a.changeLanguage(*r.Language)
 			}
+		case "keyboard":
+			err = a.setKeyboard(r.KeyPeers)
 		case "layout":
 			err = a.changeLayout(r.Layout)
 		default:

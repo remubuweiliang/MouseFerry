@@ -246,7 +246,7 @@ func TestBusyQueueFailsOpen(t *testing.T) {
 	cancelled := false
 	var hidden bool
 	c.cursor = func(h bool, _ point) { hidden = h }
-	c.arm(newPointer(exampleBoard(), 1), make(chan packet, 1), func() { cancelled = true })
+	c.arm(newPointer(exampleBoard(), 1), newPacketQueue(1), func() { cancelled = true })
 	push := input{x: 2559, y: 106, dx: 10}
 	if !c.event(push) || !hidden {
 		t.Fatal("failed to engage")

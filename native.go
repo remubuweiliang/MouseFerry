@@ -87,6 +87,7 @@ func (s *winSource) decode(msg uint32, at, prev point, data, flags uint32) (inpu
 		// Windows 有时返回被桌面边界截断的位置。仅在连续的完全静止报文中延续向外推力。
 		if !s.parked() && e.dx == 0 && e.dy == 0 {
 			e.dx, e.dy = s.last.x, s.last.y
+			e.edgeOnly = true
 		} else {
 			s.last = point{e.dx, e.dy}
 		}

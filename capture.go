@@ -14,29 +14,30 @@ type crossingCounts struct {
 
 // 系统回调只操作内存队列；任何网络、文件、设备注入均在回调之外执行。
 type capture struct {
-	mu      sync.Mutex
-	p       *pointer
-	out     chan<- packet
-	cancel  func()
-	cursor  func(bool, point)
-	inbound packet
-	recent  time.Time
-	held    uint8
-	counts  crossingCounts
+	generation uint64
+	keys       keySource
+	emergency  func()
+	mu         sync.Mutex
+	p          *pointer
+	out        *packetQueue
+	cancel     func()
+	cursor     func(bool, point)
+	inbound    packet
+	recent     time.Time
+	held       uint8
+	counts     crossingCounts
 }
 
-func (c *capture) arm(p *pointer, out chan<- packet, cancel func()) {
+func (c *capture) arm(p *pointer, out *packetQueue, cancel func()) uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.generation++
 	c.p, c.out, c.cancel = p, out, cancel
+	return c.generation
 }
 func (c *capture) enqueue(f packet) bool {
-	select {
-	case c.out <- f:
-		return true
-	default:
-		return false
-	}
+	f.generation = c.generation
+	return c.out.push(f)
 }
 func (c *capture) event(e input) bool {
 	c.mu.Lock()
@@ -58,9 +59,13 @@ func (c *capture) event(e input) bool {
 		}
 	}
 	if c.inbound.Type != "" {
+		if e.edgeOnly {
+			return false
+		}
 		// 原生输入优先，不吞掉触发收回的按键或第一段移动。
 		r := c.inbound
 		c.inbound = packet{}
+		c.keys.local()
 		c.recent = now
 		if !c.enqueue(packet{Type: "take", Seq: r.Seq, To: r.From, Revision: r.Revision}) {
 			c.cancel()
@@ -68,16 +73,25 @@ func (c *capture) event(e input) bool {
 		}
 		return false
 	}
-	if !c.p.remote {
+	if !c.p.remote && !e.edgeOnly {
 		c.recent = now
 	}
 	a := c.p.handle(e, now)
 	if !a.eat {
+		if c.keys.watch && !c.keys.here && !c.p.remote && !e.edgeOnly {
+			c.keys.local()
+			if !c.enqueue(packet{Type: "here", Revision: c.p.desk.Revision}) {
+				c.cancel()
+			}
+		}
 		return false
+	}
+	if a.enter || a.leave {
+		c.keys.local()
 	}
 	if a.depart.Type != "" && !c.enqueue(a.depart) || !c.enqueue(a.frame) {
 		if a.leave || !a.enter || a.depart.Type != "" {
-			c.warp(false, c.p.home())
+			c.warp(false, c.p.fallback)
 		}
 		c.cancel()
 		c.p = nil
@@ -108,6 +122,7 @@ func (c *capture) claim(p packet) bool {
 		return false
 	}
 	c.inbound = p
+	c.keys.local()
 	c.counts.Received++
 	return true
 }
@@ -134,8 +149,10 @@ func (c *capture) restore(seq uint64) {
 	if c.p == nil || !c.p.remote || c.p.seq != seq {
 		return
 	}
-	c.warp(false, c.p.home())
+	c.warp(false, c.p.fallback)
 	c.p.remote = false
+	c.keys.local()
+	c.keys.here = false
 	c.p.buttons = 0
 	c.p.cooldown = time.Now().Add(250 * time.Millisecond)
 }
@@ -143,8 +160,9 @@ func (c *capture) disarm() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.p != nil && c.p.remote {
-		c.warp(false, c.p.home())
+		c.warp(false, c.p.fallback)
 	}
+	c.keys.focus(0, 0, false, 0)
 	c.p, c.out, c.cancel = nil, nil, nil
 	c.held = 0
 	c.inbound = packet{}
