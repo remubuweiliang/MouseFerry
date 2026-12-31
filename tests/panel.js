@@ -3,7 +3,8 @@ function(name) {
   if(dialog.open)closeDialog(false)
   const names=["Studio","Work PC","Air","ThinkPad","Living room","Studio Mini","Design","Note"]
   const docs=name.startsWith("docs-")
-  const count=docs?3:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
+  const permission=name.startsWith("permission-")
+  const count=docs?3:permission?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
   const nodes=names.slice(0,count).map((label,i)=>({
     name:label,platform:i%2?"Windows":"macOS",slot:i+1,speed:i===1?95:100,ready:true,online:true
   }))
@@ -12,7 +13,7 @@ function(name) {
     speed:n.speed,place:{x:i%4*600,y:Math.floor(i/4)*338,w:600,h:338}
   }))
   if(count===2)tiles[1].place={x:600,y:48,w:515,h:290}
-  const locale=docs?name.slice(5):name==="eight"||name==="discover"||name==="compact"?"en":name==="guest"||name==="pair"?"zh-Hant":"zh-Hans"
+  const locale=docs||permission?name.slice(name.indexOf("-")+1):name==="eight"||name==="discover"||name==="compact"?"en":name==="guest"||name==="pair"?"zh-Hant":"zh-Hans"
   if(docs) {
     tiles[1].place={x:600,y:40,w:530,h:298}
     tiles[1].monitor.mmWidth=530
@@ -28,7 +29,14 @@ function(name) {
   v.peers=(guest?nodes.slice(0,1):nodes.slice(1)).map(n=>({device:{...n,ip:"192.168.1."+(n.slot+4)},slot:n.slot,speed:100}))
   if(name==="pair")Object.assign(v,{pairing:true,stage:"approve",ticket:"test-session",code:"00001111",candidate:"Desk",candidate_ip:"192.168.1.9",seconds:60})
   if(name==="discover")v.devices=[{name:"Desk <b>2</b>",platform:"macOS",ip:"192.168.1.10",id:"fake"}]
+  if(permission){
+    window.receive({...v,ready:false})
+    check(!$("notice").hidden&&!$("grant").hidden&&$("message").textContent===t("permissionHint"),"missing permission recovery")
+    check($("connection").textContent===t("notReady"),"pairing hid the permission failure")
+    v.desk.revision=casesRevision()
+  }
   window.receive(v)
+  if(permission)check($("notice").hidden&&$("grant").hidden&&$("connection").textContent===t("connected"),"stale permission warning after approval")
   check(document.documentElement.lang===locale,"wrong language")
   check(all(".screen").length===count&&all(".device").length===count,"missing displays or roster")
   check(!$("main").hidden,"main hidden")

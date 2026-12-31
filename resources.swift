@@ -12,7 +12,8 @@ for (tag, name) in locales {
     let data = try Data(contentsOf: URL(fileURLWithPath: "locales/\(tag).json"))
     let strings = try JSONDecoder().decode([String: String].self, from: data)
     if target != "windows" {
-        let folder = URL(fileURLWithPath: "dist/MouseFerry.app/Contents/Resources/\(tag).lproj")
+        let folder = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+            .appendingPathComponent("Contents/Resources/\(tag).lproj", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let info = ["NSLocalNetworkUsageDescription": strings["localNetworkUsage"]!]
         let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0)

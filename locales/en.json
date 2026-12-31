@@ -19,7 +19,7 @@
   "newIP": "New IP address",
   "reconnect": "Reconnect",
   "forget": "Unpair",
-  "permissionHint": "Allow Accessibility access on this Mac to send and receive mouse input.",
+  "permissionHint": "Allow MouseFerry in Accessibility. If access is already on after an update, remove its entry, add MouseFerry from Applications again, then quit and reopen the app.",
   "grant": "Allow",
   "preferences": "Mouse settings",
   "speed": "Speed trim",

@@ -2,7 +2,21 @@
 
 package main
 
-import "testing"
+import (
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+func TestMacHandoffPreservesPositionUntilReturn(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "cursor")
+	if out, err := exec.Command("xcrun", "clang", "tests/mac_cursor.m", "-o", exe).CombinedOutput(); err != nil {
+		t.Fatalf("compile cursor test: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(exe).CombinedOutput(); err != nil {
+		t.Fatalf("cursor handoff: %v\n%s", err, out)
+	}
+}
 
 func TestMacDisplayInventory(t *testing.T) {
 	displays := macDisplays()

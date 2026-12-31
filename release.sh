@@ -6,10 +6,20 @@ target=${1:-all}
 case "$target" in app|mac|windows|all) ;; *) echo "Usage: bash release.sh [app|mac|windows|all]" >&2; exit 2;; esac
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
 mkdir -p build dist
-swift -module-cache-path "$PWD/build/SwiftCache" resources.swift "$target"
-
+app=''
 if [[ "$target" != windows ]]; then
-  app='dist/MouseFerry.app'
+  # 只有单独构建 app 才保留可启动的副本，避免系统搜索列出安装包的中间产物。
+  if [[ "$target" == app ]]; then
+    app='dist/MouseFerry.app'
+  else
+    stage=$(mktemp -d "${TMPDIR:-/tmp}/MouseFerry.XXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    app="$stage/MouseFerry.app"
+  fi
+fi
+swift -module-cache-path "$PWD/build/SwiftCache" resources.swift "$target" "$app"
+
+if [[ -n "$app" ]]; then
   icons=build/MouseFerry.iconset
   mkdir -p "$icons" "$app/Contents/MacOS" "$app/Contents/Resources"
   for size in 16 32 128 256 512; do
@@ -27,9 +37,6 @@ if [[ "$target" != windows ]]; then
   codesign --force --sign - --timestamp=none "$app"
   codesign --verify --deep --strict "$app"
   if [[ "$target" != app ]]; then
-    stage=$(mktemp -d "$PWD/build/dmg.XXXXXX")
-    trap 'rm -rf -- "$stage"' EXIT
-    ditto "$app" "$stage/MouseFerry.app"
     ln -s /Applications "$stage/Applications"
     hdiutil create -ov -volname MouseFerry -fs HFS+ -srcfolder "$stage" -format UDZO dist/MouseFerry-macOS.dmg
     hdiutil verify dist/MouseFerry-macOS.dmg

@@ -19,7 +19,7 @@
   "newIP": "新的 IP 位址",
   "reconnect": "重新連線",
   "forget": "解除配對",
-  "permissionHint": "請允許 MouseFerry 使用輔助使用功能，才能在 Mac 上傳送及接收滑鼠操作。",
+  "permissionHint": "請在「輔助使用」中允許 MouseFerry。若更新後權限已開啟卻仍無法跨螢幕，請從權限列表移除舊項目，重新加入「應用程式」中的 MouseFerry 並重開程式。",
   "grant": "前往授權",
   "preferences": "滑鼠偏好設定",
   "speed": "速度微調",

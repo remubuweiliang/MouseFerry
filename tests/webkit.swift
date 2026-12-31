@@ -17,6 +17,7 @@ let cases: [(String, Int, Int)] = [
     ("start", 1000, 690), ("pair", 750, 550), ("group", 1000, 690),
     ("eight", 800, 600), ("guest", 860, 640), ("discover", 1000, 690),
     ("rules", 750, 550), ("compact", 420, 680),
+    ("permission-zh-Hans", 1000, 690), ("permission-zh-Hant", 820, 600), ("permission-en", 750, 550),
     ("docs-zh-Hans", 1080, 720), ("docs-zh-Hant",1080,720), ("docs-en",1080,720)
 ]
 let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1000, height: 690), configuration: config)

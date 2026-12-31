@@ -21,7 +21,6 @@ static NSString *label(NSString *key) {
 static CFMachPortRef tap;
 static CFRunLoopSourceRef source;
 static EventHotKeyRef shortcut;
-static bool hidden;
 static const int64_t injectedTag = 0x4d6f757365467279;
 
 int mf_displays(MFDisplay *out, int capacity) {
@@ -84,18 +83,6 @@ void mf_screen(int *w, int *h) {
     CGRect frame = CGDisplayBounds(CGMainDisplayID());
     *w = (int)frame.size.width;
     *h = (int)frame.size.height;
-}
-
-void mf_cursor(int hide, int x, int y) {
-    if (hide) {
-        if (!hidden) hidden = CGDisplayHideCursor(CGMainDisplayID()) == kCGErrorSuccess;
-        // 跨屏时把已隐藏的本机指针移离屏幕边缘，避免一直停在 Dock 或热区。
-        if (hidden) CGWarpMouseCursorPosition(CGPointMake(x, y));
-    } else {
-        CGWarpMouseCursorPosition(CGPointMake(x, y));
-        if (hidden) CGDisplayShowCursor(CGMainDisplayID());
-        hidden = false;
-    }
 }
 
 static CGEventRef mouseEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e, void *ctx) {

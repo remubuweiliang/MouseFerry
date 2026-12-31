@@ -4,7 +4,7 @@
 
 在同一個區域網路中，以一隻滑鼠操作 **2 到 8 台 Mac 或 Windows 電腦**。將指標推過螢幕邊緣，就能在另一台電腦按一下、捲動或拖曳。拿起群組內其他電腦的滑鼠，也能跨螢幕操作。
 
-**v0.3.0 預覽版** · [下載與檢查碼](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.0) · [MIT 授權](LICENSE)
+**v0.3.1 預覽版** · [下載與檢查碼](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.1) · [MIT 授權](LICENSE)
 
 ![群組範例。管理電腦在左，Windows 在右，另一台 Mac 在上方](docs/layout-zh-Hant.png)
 
@@ -12,12 +12,14 @@
 
 | 系統 | 安裝檔 | 安裝方式 |
 | --- | --- | --- |
-| macOS 13 或更新版本，Apple 晶片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.0/MouseFerry-macOS.dmg) | 打開磁碟映像檔，將程式拖至「應用程式」，從該處開啟。在「系統設定 → 隱私權與安全性 → 輔助使用」允許 MouseFerry。系統要求區域網路權限時也請允許。 |
-| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.0/MouseFerry-Windows-Setup.exe) | 依指示為目前使用者安裝，安裝程式會自動選擇架構。若缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，請先安裝。僅在可信任的私人網路上允許防火牆存取。 |
+| macOS 13 或更新版本，Apple 晶片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/MouseFerry-macOS.dmg) | 打開磁碟映像檔，將程式拖至「應用程式」，從該處開啟。在「系統設定 → 隱私權與安全性 → 輔助使用」允許 MouseFerry。系統要求區域網路權限時也請允許。 |
+| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/MouseFerry-Windows-Setup.exe) | 依指示為目前使用者安裝，安裝程式會自動選擇架構。若缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，請先安裝。僅在可信任的私人網路上允許防火牆存取。 |
 
-Mac 採本機簽署，未經 Apple 公證。Windows 安裝檔沒有 Authenticode 發行者簽章。請核對下載來源與 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.0/SHA256SUMS.txt)。若裝置原則限制執行，請保留系統保護設定，可考慮[自行建置](#建置與測試)。安裝程式不會新增系統服務、開機啟動項目或防火牆例外。
+Mac 採本機簽署，未經 Apple 公證。Windows 安裝檔沒有 Authenticode 發行者簽章。請核對下載來源與 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/SHA256SUMS.txt)。若裝置原則限制執行，請保留系統保護設定，可考慮[自行建置](#建置與測試)。安裝程式不會新增系統服務、開機啟動項目或防火牆例外。
 
-**從 0.1 或 0.2 升級時，請先結束所有舊版程式，全部更新後重新配對。** 本機身分、語言、暫停狀態和捲動方向會保留。舊版的單向授權不會自動開放群組互控。請在配對後重新排列螢幕。新舊版本無法混用。
+**從 v0.3.0 更新至 v0.3.1** 會保留配對及配置。如果使用 Mac 的滑鼠跨螢幕時游標在邊緣閃回，先更新發起控制的 Mac。群組中的 Windows 可繼續使用 v0.3.0。
+
+**從 0.1 或 0.2 升級時，請先結束所有舊版程式，全部更新後重新配對。** 本機身分、語言、暫停狀態和捲動方向會保留。舊版的單向授權不會自動開放群組互控。請在配對後重新排列螢幕。0.1、0.2 無法與 0.3 系列連線。
 
 右上角的地球選單提供跟隨系統、简体中文、繁體中文及 English。每台電腦各自儲存選項，切換語言不會中斷連線。Windows 安裝程式另有語言選單，macOS 權限提示的語言由系統決定。
 
@@ -62,8 +64,9 @@ Mac 採本機簽署，未經 Apple 公證。Windows 安裝檔沒有 Authenticode
 
 ## 疑難排解與網路
 
-- 找不到裝置時，請確認加入方已開啟配對，兩邊版本一致，且位於同一可互通的私人或連結本機 IPv4 子網路。訪客 Wi-Fi 隔離、VPN 及防火牆可能影響連線。廣播受限時可手動輸入 IP。已配對成員更改 IP 後，可在管理電腦的裝置選單輸入新位址重新連線。
-- 看得到裝置卻無法操作時，請檢查是否暫停、Mac 的輔助使用權限及螢幕是否有可穿越的邊。更新後若系統要求，請重新授權再關閉並重開。管理電腦上灰色狀態表示離線或尚未就緒。
+- 找不到裝置時，請確認加入方已開啟配對，兩邊版本相容，且位於同一可互通的私人或連結本機 IPv4 子網路。訪客 Wi-Fi 隔離、VPN 及防火牆可能影響連線。廣播受限時可手動輸入 IP。已配對成員更改 IP 後，可在管理電腦的裝置選單輸入新位址重新連線。
+- 看得到裝置卻無法操作時，請檢查是否暫停、Mac 的輔助使用權限及螢幕是否有可穿越的邊。管理電腦上灰色狀態表示離線或尚未就緒。
+- **Mac 已開啟輔助使用，程式仍顯示權限尚未就緒**。更新或替換程式後，舊授權可能仍綁定先前的版本。按 ⌘Q 結束 MouseFerry，前往「系統設定 → 隱私權與安全性 → [輔助使用](https://support.apple.com/zh-tw/guide/mac-help/mh43185/mac)」，選取 MouseFerry 並按「−」移除舊項目。按「+」加入 `/Applications/MouseFerry.app`，開啟權限後重新啟動程式。只需移除權限列表中的項目，保留程式與配對記錄。
 - 探索使用 UDP `49837`，連線使用 TCP `49836`。僅在開放配對期間向一般探索要求顯示名稱、系統及公開身分。配對短碼由 TLS 1.3 工作階段匯出，重新連線時雙向核對儲存的裝置公鑰。名稱、IP 及廣播僅用於尋址。
 - 身分與設定位於 Mac 的 `~/Library/Application Support/MouseFerry` 或 Windows 的 `%LOCALAPPDATA%\MouseFerry`。請勿複製或公開 `identity`。Windows 使用目前使用者的 DPAPI，Mac 使用使用者私有檔案。無須雲端帳號或公網中繼。
 
