@@ -230,6 +230,7 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
 @property (strong) NSStatusItem *status;
 @property (strong) WKWebView *web;
 @property (strong) NSMenuItem *pauseItem;
+@property (strong) NSMenuItem *stopKeyboardItem;
 @property (copy) NSString *html;
 @property (copy) NSString *language;
 @end
@@ -252,6 +253,10 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
     free(reply);
     [self tick];
 }
+- (void)stopKeyboard:(id)sender {
+    free(mfRequest("{\"op\":\"keyboard\",\"key_peers\":[]}"));
+    [self tick];
+}
 - (void)tick {
     bool ready = AXIsProcessTrusted();
     if (mfNeedsTap() && ready) ready = installTap();
@@ -263,7 +268,10 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
     self.pauseItem.title = state == 1 ? label(@"resume") : label(@"pause");
     NSArray *icons = @[@"cursorarrow", @"pause.circle", @"cursorarrow.motionlines", @"cursorarrow.rays", @"hand.point.up.left"];
     NSArray *labels = @[@"waiting", @"paused", @"controlling", @"connected", @"receiving"];
-    char *input = mfKeyboardLabel();
+    int keyboardEnabled, slot;
+    char *input = mfKeyboardLabel(&keyboardEnabled, &slot);
+    self.stopKeyboardItem.hidden = !keyboardEnabled;
+    self.status.button.title = slot ? [NSString stringWithFormat:@" %d", slot] : @"";
     NSString *destination = [NSString stringWithUTF8String:input];
     free(input);
     NSString *symbol = destination.length ? @"keyboard" : icons[state];
@@ -328,12 +336,15 @@ static OSStatus emergency(EventHandlerCallRef call, EventRef e, void *ctx) {
     [menu addItemWithTitle:label(@"showApp") action:@selector(show:) keyEquivalent:@""].target = self;
     self.pauseItem = [menu addItemWithTitle:label(@"pause") action:@selector(togglePause:) keyEquivalent:@""];
     self.pauseItem.target = self;
+    self.stopKeyboardItem = [menu addItemWithTitle:label(@"keyboardStop") action:@selector(stopKeyboard:) keyEquivalent:@""];
+    self.stopKeyboardItem.target = self;
     [menu addItem:[NSMenuItem separatorItem]];
     [menu addItemWithTitle:label(@"quit") action:@selector(terminate:) keyEquivalent:@""];
     self.status.menu = menu;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
-    self.status = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
+    self.status = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
+    self.status.button.imagePosition = NSImageLeft;
     [self refreshMenus];
 
     NSUInteger style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;

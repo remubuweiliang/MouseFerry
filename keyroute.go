@@ -7,10 +7,11 @@ import (
 
 // 授权只保存在本次进程内，以已配对的设备身份为准，不能由以后复用相同槽位的电脑继承。
 type keyboardStatus struct {
-	Enabled bool  `json:"enabled"`
-	Ready   bool  `json:"ready"`
-	Mask    uint8 `json:"mask"`
-	Focus   int   `json:"focus"`
+	Enabled  bool  `json:"enabled"`
+	Ready    bool  `json:"ready"`
+	Mask     uint8 `json:"mask"`
+	Selected uint8 `json:"selected"`
+	Focus    int   `json:"focus"`
 }
 
 func slotBit(slot int) uint8 {
@@ -22,20 +23,25 @@ func slotBit(slot int) uint8 {
 func (a *station) keyboardStatusLocked() keyboardStatus {
 	mask := a.keyMasks[a.self]
 	v := keyboardStatus{Enabled: len(a.keyPeers) > 0, Ready: a.keyReady, Mask: mask}
+	for _, n := range a.desk.Nodes {
+		if n.KeyID != "" && slices.Contains(a.keyPeers, n.KeyID) {
+			v.Selected |= slotBit(n.Slot)
+		}
+	}
 	if mask != 0 && (a.keyFocus == a.self || mask&slotBit(a.keyFocus) != 0) {
 		v.Focus = a.keyFocus
 	}
 	return v
 }
-func (a *station) keyboardLabel() string {
+func (a *station) keyboardMenu() (enabled bool, slot int, label string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	v := a.keyboardStatusLocked()
 	if v.Focus == 0 || v.Focus == a.self {
-		return ""
+		return v.Enabled, 0, ""
 	}
 	n, _ := a.desk.node(v.Focus)
-	return tr(a.localeLocked(), "keyboardTo") + " · " + n.Name
+	return v.Enabled, v.Focus, tr(a.localeLocked(), "keyboardTo") + " · " + n.Name
 }
 func (a *station) keyboardWanted() bool {
 	a.mu.Lock()
@@ -53,7 +59,7 @@ func (a *station) keyboardWanted() bool {
 func (a *station) setKeyboard(ids []string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if remote, _, _ := a.capture.snapshot(); len(ids) > 0 && remote {
+	if remote, _, _, _ := a.capture.snapshot(); len(ids) > 0 && remote {
 		return errors.New("keyboardLocalOnly")
 	}
 	if len(ids) > maxMachines-1 {

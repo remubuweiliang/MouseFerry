@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -63,7 +64,7 @@ func TestSplitKeyboardFollowsWindowsUSBFromFirstLocalMotion(t *testing.T) {
 	}
 	approveKeys(t, win, mac)
 	until(t, "mutual keyboard consent", func() bool { return win.view().Keyboard.Mask != 0 && mac.view().Keyboard.Mask != 0 })
-	if mac.capture.key(keyC, true) {
+	if mac.capture.key(keyC, true) || mac.capture.key(keyC, false) {
 		t.Fatal("sent before mouse focus")
 	}
 	localPointer(win)
@@ -206,12 +207,12 @@ func TestRevocationAndReadinessDoNotRequireMouseReconnect(t *testing.T) {
 	until(t, "consent", func() bool { return pc.view().Keyboard.Mask != 0 })
 	localPointer(pc)
 	expectFocus(t, h, 2)
-	if h.keyboardLabel() == "" {
+	if enabled, slot, label := h.keyboardMenu(); !enabled || slot != 2 || label == "" {
 		t.Fatal("missing keyboard tray destination")
 	}
 	pc.keyboardReady(false)
 	until(t, "unavailable", func() bool { return h.view().Keyboard.Mask == 0 })
-	if h.keyboardLabel() != "" || !pc.view().Online || h.capture.key(keyC, true) {
+	if _, slot, label := h.keyboardMenu(); slot != 0 || label != "" || !pc.view().Online || h.capture.key(keyC, true) {
 		t.Fatal("forwarding despite unavailable keyboard")
 	}
 	pc.keyboardReady(true)
@@ -303,7 +304,7 @@ func TestKeyboardRecoveryDuringRemoteMouseNeedsNewMotion(t *testing.T) {
 	until(t, "temporary unavailability", func() bool { return pc.view().Keyboard.Mask == 0 })
 	h.keyboardReady(true)
 	until(t, "restored", func() bool { return pc.view().Keyboard.Mask != 0 })
-	if h.capture.key(keyV, true) {
+	if h.capture.key(keyV, true) || h.capture.key(keyV, false) {
 		t.Fatal("old focus resumed without mouse movement")
 	}
 	h.capture.event(input{dx: 12})
@@ -336,4 +337,67 @@ func TestKeyboardFirstPressAfterListenerWasRemoved(t *testing.T) {
 	typeTestKey(t, h, keyV)
 	expectKey(t, in, keyV, true)
 	expectKey(t, in, keyV, false)
+}
+
+func TestHeldLocalKeyNeverRepeatsOnOtherDesktop(t *testing.T) {
+	mac, _ := keyComputer(t, false, "Mac")
+	pc, in := keyComputer(t, true, "PC")
+	addComputer(t, mac, pc)
+	approveKeys(t, mac, pc)
+	approveKeys(t, pc, mac)
+	until(t, "mutual grants", func() bool { return mac.view().Keyboard.Mask != 0 && pc.view().Keyboard.Mask != 0 })
+	localPointer(mac)
+	expectFocus(t, pc, 1)
+	if mac.capture.key(keyV, true) {
+		t.Fatal("local press swallowed")
+	}
+	localPointer(pc)
+	expectFocus(t, mac, 2)
+	if mac.capture.key(keyV, true) || mac.capture.key(keyV, false) {
+		t.Fatal("a repeat or release crossed to the wrong desktop")
+	}
+	typeTestKey(t, mac, keyC)
+	expectKey(t, in, keyC, true)
+	expectKey(t, in, keyC, false)
+	typeTestKey(t, mac, keyV)
+	expectKey(t, in, keyV, true)
+	expectKey(t, in, keyV, false)
+}
+
+func TestKeyboardConsentListDoesNotFollowSlotReuse(t *testing.T) {
+	h, _ := keyComputer(t, false, "Mac")
+	pc, _ := keyComputer(t, true, "PC")
+	other, _ := keyComputer(t, false, "Other")
+	done := addComputer(t, h, pc)
+	addComputer(t, h, other)
+	approveKeys(t, h, pc, other)
+	approveKeys(t, pc, h)
+	until(t, "one confirmed", func() bool { return h.view().Keyboard.Mask == slotBit(2) })
+	chosen := func() int {
+		var reply struct {
+			Keyboard struct {
+				Selected int `json:"selected"`
+			} `json:"keyboard"`
+		}
+		if err := json.Unmarshal([]byte(h.dispatch(`{"op":"state"}`)), &reply); err != nil {
+			t.Fatal(err)
+		}
+		return reply.Keyboard.Selected
+	}
+	if chosen() != int(slotBit(2)|slotBit(3)) {
+		t.Fatal("local approval not shown independently of peer consent")
+	}
+	if err := h.forget(2); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, done)
+	next, _ := keyComputer(t, true, "Next")
+	addComputer(t, h, next)
+	if chosen() != int(slotBit(3)) || h.view().Keyboard.Mask != 0 {
+		t.Fatal("new computer inherited a selection")
+	}
+	h.dispatch(`{"op":"keyboard","key_peers":[]}`)
+	if h.view().Keyboard.Enabled || chosen() != 0 || !h.view().Online {
+		t.Fatal("quick disable changed mouse or kept keyboard")
+	}
 }

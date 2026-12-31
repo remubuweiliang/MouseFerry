@@ -18,6 +18,8 @@ type packet struct {
 	Type       string    `json:"type"`
 	Echo       uint64    `json:"echo,omitempty"`
 	Keys       bool      `json:"keys,omitempty"`
+	FullEdge   bool      `json:"full_edge,omitempty"`
+	Version    string    `json:"version,omitempty"`
 	KeyPeers   []string  `json:"key_peers,omitempty"`
 	KeyMask    uint8     `json:"key_mask,omitempty"`
 	Key        uint8     `json:"key,omitempty"`
@@ -53,26 +55,37 @@ type pointer struct {
 	contact, last, cooldown time.Time
 	push, edge, source      int
 	seq                     uint64
+	lastEdge                string
 }
 
 func newPointer(d board, self int) *pointer {
 	return &pointer{desk: d, self: self, origin: -1, current: -1}
 }
 
-func touching(m monitor, e input) (int, int, float64, int) {
+func touching(m monitor, e input) (int, int) {
 	x, y := e.x-m.Left, e.y-m.Top
 	switch {
 	case x == m.Width-1 && e.dx > 0:
-		return right, e.dx, float64(y) / float64(m.Height-1), min(y, m.Height-1-y)
+		return right, e.dx
 	case x == 0 && e.dx < 0:
-		return left, -e.dx, float64(y) / float64(m.Height-1), min(y, m.Height-1-y)
+		return left, -e.dx
 	case y == m.Height-1 && e.dy > 0:
-		return bottom, e.dy, float64(x) / float64(m.Width-1), min(x, m.Width-1-x)
+		return bottom, e.dy
 	case y == 0 && e.dy < 0:
-		return top, -e.dy, float64(x) / float64(m.Width-1), min(x, m.Width-1-x)
+		return top, -e.dy
 	}
-	return -1, 0, 0, 0
+	return -1, 0
 }
+
+func edgePosition(m monitor, side int, x, y float64) (float64, int) {
+	at, last := y, float64(m.Height-1)
+	if side >= bottom {
+		at, last = x, float64(m.Width-1)
+	}
+	at = min(last, max(0, at))
+	return at / last, int(min(at, last-at))
+}
+
 func edgePoint(m monitor, side int, f float64, inset int) point {
 	x := int(math.Round(f * float64(m.Width-1)))
 	y := int(math.Round(f * float64(m.Height-1)))
@@ -125,15 +138,39 @@ func (p *pointer) handle(e input, now time.Time) action {
 		}
 		p.cooldown = time.Time{}
 	}
-	side, push, f, corner := touching(m, e)
+	side, push := touching(m, e)
 	r := p.desk.Rules
-	if side < 0 || corner < min(r.Corner, min(m.Width, m.Height)/4) {
+	if side < 0 {
 		p.contact = time.Time{}
+		return action{}
+	}
+	// Windows 钩子有时给出屏幕外的位置，只有已知起点时才能保留真实越界比例。
+	remaining := 0.0
+	x, y := float64(e.x-m.Left), float64(e.y-m.Top)
+	if e.knownStart && (rawX != e.x || rawY != e.y) {
+		if side < bottom {
+			remaining = float64(rawX-e.x) / float64(e.dx)
+		} else {
+			remaining = float64(rawY-e.y) / float64(e.dy)
+		}
+		if p.desk.fullEdge() {
+			x = float64(rawX-m.Left) - float64(e.dx)*remaining
+			y = float64(rawY-m.Top) - float64(e.dy)*remaining
+		}
+	}
+	f, corner := edgePosition(m, side, x, y)
+	if corner < min(r.Corner, min(m.Width, m.Height)/4) {
+		p.contact = time.Time{}
+		p.lastEdge = "edgeCorner"
 		return action{}
 	}
 	j, pos := p.desk.next(i, side, f)
 	if j < 0 || p.desk.Tiles[j].Slot == p.self {
 		p.contact = time.Time{}
+		p.lastEdge = "edgeGap"
+		if j >= 0 {
+			p.lastEdge = "edgeNative"
+		}
 		return action{}
 	}
 	// Windows 到边界时可能只报告最后一个像素。首帧也要计入推力。
@@ -143,30 +180,39 @@ func (p *pointer) handle(e input, now time.Time) action {
 	p.last = now
 	p.push += push
 	if p.push < r.Push || now.Sub(p.contact) < time.Duration(r.Dwell)*time.Millisecond {
+		p.lastEdge = "edgeWaiting"
 		return action{}
 	}
+	p.lastEdge = "edgeSent"
 	p.contact = time.Time{}
 	p.origin = i
 	p.fallback = edgePoint(m, side^1, f, 10)
-	// Windows 有时直接给出边界外的候选位置。只保留可验证的越界距离，不能把屏内的整段位移算两遍。
-	inset := 6
-	if e.knownStart && (rawX != e.x || rawY != e.y) {
-		t := p.desk.Tiles[j]
-		dx, dy := scaledDelta(p.desk.Tiles[i], t, rawX-e.x, rawY-e.y)
-		if side < bottom {
-			inset = max(inset, min(t.Monitor.Width-1, int(math.Round(math.Abs(dx)))))
-		} else {
-			inset = max(inset, min(t.Monitor.Height-1, int(math.Round(math.Abs(dy)))))
-		}
-	}
-	return p.cross(j, side, pos, inset, now)
+	return p.cross(j, side, pos, e, remaining, now)
 }
 
-func (p *pointer) cross(j, side int, f float64, inset int, now time.Time) action {
+func (p *pointer) cross(j, side int, f float64, e input, remaining float64, now time.Time) action {
 	t := p.desk.Tiles[j]
+	inset := 6
+	if remaining > 0 {
+		// 越过边界后按新屏的速度走完剩余位移。返回本机时使用鼠标原始速度。
+		if t.Slot == p.self {
+			t.Speed = 100
+		}
+		dx, dy := scaledDelta(p.desk.Tiles[p.origin], t, e.dx, e.dy)
+		across, along, depth, span := dx, dy, t.Monitor.Width-1, t.Monitor.Height-1
+		if side >= bottom {
+			across, along, depth, span = dy, dx, span, depth
+		}
+		inset = min(depth, max(inset, int(math.Round(math.Abs(across)*remaining))))
+		// 整边模式按触边瞬间的比例定位，沿边的剩余位移仍以物理速度计算。
+		if p.desk.fullEdge() {
+			f = min(1, max(0, f+along*remaining/float64(span)))
+		}
+	}
 	if t.Slot == p.self {
-		a := action{eat: true, leave: true, warp: edgePoint(t.Monitor, side, f, 10), frame: p.position("leave")}
+		a := action{eat: true, leave: true, warp: edgePoint(t.Monitor, side, f, max(10, inset)), frame: p.position("leave")}
 		p.remote = false
+		p.lastEdge = "edgeBack"
 		p.cooldown = now.Add(150 * time.Millisecond)
 		return a
 	}
@@ -220,20 +266,24 @@ func (p *pointer) move(e input, now time.Time) action {
 	w, h := float64(t.Monitor.Width-1), float64(t.Monitor.Height-1)
 	p.x, p.y = min(w, max(0, x)), min(h, max(0, y))
 	if p.buttons == 0 && e.button == 0 {
-		side, f := -1, 0.0
+		side, remaining := -1, 0.0
 		switch {
 		case dx < 0 && x <= 0:
-			side, f = left, p.y/h
+			side, remaining = left, x/dx
 		case dx > 0 && x >= w:
-			side, f = right, p.y/h
+			side, remaining = right, (x-w)/dx
 		case dy < 0 && y <= 0:
-			side, f = top, p.x/w
+			side, remaining = top, y/dy
 		case dy > 0 && y >= h:
-			side, f = bottom, p.x/w
+			side, remaining = bottom, (y-h)/dy
 		}
 		if side >= 0 {
+			if p.desk.fullEdge() {
+				x, y = x-dx*remaining, y-dy*remaining
+			}
+			f, _ := edgePosition(t.Monitor, side, x, y)
 			if j, pos := p.desk.next(p.current, side, f); j >= 0 {
-				return p.cross(j, side, pos, 6, now)
+				return p.cross(j, side, pos, e, remaining, now)
 			}
 		}
 	}

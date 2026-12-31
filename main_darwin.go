@@ -91,7 +91,11 @@ func mfMouse(x, y, dx, dy, button, down, drag, precise, lx, ly, px, py C.int) C.
 }
 
 //export mfKeyboardLabel
-func mfKeyboardLabel() *C.char { return C.CString(mac.keyboardLabel()) }
+func mfKeyboardLabel(enabled, slot *C.int) *C.char {
+	on, n, label := mac.keyboardMenu()
+	*enabled, *slot = flag(on), C.int(n)
+	return C.CString(label)
+}
 
 //export mfNeedsKeyboard
 func mfNeedsKeyboard() C.int { return flag(mac.keyboardWanted()) }

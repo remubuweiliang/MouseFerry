@@ -18,7 +18,7 @@ func groupComputer(t *testing.T, windows bool, name string) *station {
 	return a
 }
 
-func addComputer(t *testing.T, a, b *station) <-chan struct{} {
+func pairMember(t *testing.T, a, b *station) {
 	t.Helper()
 	before := a.view()
 	done := propose(t, a, b)
@@ -33,6 +33,11 @@ func addComputer(t *testing.T, a, b *station) <-chan struct{} {
 		t.Fatal(err)
 	}
 	finished(t, done)
+}
+func addComputer(t *testing.T, a, b *station) <-chan struct{} {
+	t.Helper()
+	before := a.view()
+	pairMember(t, a, b)
 	incoming, _ := startLink(t, a, b)
 	until(t, "synchronized group", func() bool {
 		return b.view().Online && len(a.view().Desk.Tiles) == len(before.Desk.Tiles)+1 && a.view().Desk.Revision == b.view().Desk.Revision
@@ -410,7 +415,7 @@ func TestWindowsRapidReentryInEitherRole(t *testing.T) {
 				t.Fatal("missed return after delayed park notification")
 			}
 			pos := next(warp)
-			if pos.x != 1909 {
+			if pos.x != 1890 { // 35 个像素中有 6 个用于离开 Mac。
 				t.Fatalf("wrong return point %v", pos)
 			}
 			s.reposition(home, pos, monitor{}, 0)

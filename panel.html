@@ -14,6 +14,7 @@
  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4.1" ry="9"/><path d="M3 12h18"/></symbol>
  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.3c-1.4 1-2 1-2 2.7m0 3h.01"/></symbol>
  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 .5 6"/></symbol>
+ <symbol id="i-undo" viewBox="0 0 24 24"><path d="m8 4-5 5 5 5 M4 9h10a6 6 0 1 1 0 12h-3"/></symbol>
  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M4.5 9a8 8 0 0 1 15.2-.3M4.3 15.3a8 8 0 0 0 15.2-.3"/></symbol>
  <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 10a5 5 0 0 0-7.5.4l-3 3a5 5 0 0 0 7.1 7.1l2-2M10 14a5 5 0 0 0 7.5-.4l3-3a5 5 0 0 0-7.1-7.1l-2 2"/></symbol>
  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
@@ -36,7 +37,7 @@
  <div class="bar wrap">
   <div class="brand"><span id="mark"><!--MARK--></span>MouseFerry</div>
   <div class="bar-actions">
-   <span class="pill" id="connection" role="status">…</span>
+   <button class="pill" id="connection" aria-haspopup="dialog" data-tip="health">…</button>
    <button id="pause" class="secondary compact" hidden><svg class="icon"><use href="#i-pause"/></svg><span></span></button>
    <div class="language">
     <button id="language" aria-haspopup="menu" aria-expanded="false" aria-controls="languageMenu" data-tip="language">
@@ -66,6 +67,10 @@
      <button id="minus" class="icon-btn" data-label="zoomOut" data-tip="zoomOut"><svg class="icon"><use href="#i-minus"/></svg></button>
      <button id="fit" class="icon-btn" data-label="zoomFit" data-tip="zoomFit"><svg class="icon"><use href="#i-fit"/></svg></button>
      <button id="plus" class="icon-btn" data-label="zoomIn" data-tip="zoomIn"><svg class="icon"><use href="#i-plus"/></svg></button>
+     <div id="history" hidden>
+      <button id="undo" class="icon-btn" data-label="undo" data-tip="undo" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
+      <button id="redo" class="icon-btn" data-label="redo" data-tip="redo" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
+     </div>
     </div>
     <button class="text-link" id="reset"><svg class="icon"><use href="#i-reset"/></svg><span data-i18n="reset"></span></button>
    </div>
@@ -102,10 +107,11 @@
     </div>
    </section>
    <section class="card security">
-    <label class="section-title keyboard-setting" for="keyboardToggle">
-     <svg class="icon"><use href="#i-key"/></svg><span data-i18n="keyboardFollow"></span>
+    <div class="section-title keyboard-setting">
+     <svg class="icon"><use href="#i-key"/></svg><label for="keyboardToggle" data-i18n="keyboardFollow"></label>
+     <button id="keyboardManage" class="icon-btn" data-label="keyboardManage" data-tip="keyboardManage" hidden><svg class="icon"><use href="#i-settings"/></svg></button>
      <input type="checkbox" role="switch" id="keyboardToggle" aria-describedby="keyboardHint" disabled>
-    </label>
+    </div>
     <p id="keyboardHint" aria-live="polite"></p>
    </section>
   </aside>
@@ -127,6 +133,10 @@
   <p class="consent" data-i18n="groupTrust"></p>
  </div>
  <div id="tuning" class="settings" hidden>
+  <div id="edgeMode">
+   <label class="field toggle"><span data-i18n="fullEdge"></span><input id="fullEdge" type="checkbox" role="switch" aria-describedby="fullEdgeHint"></label>
+   <p id="fullEdgeHint"></p>
+  </div>
   <p data-i18n="guardHint"></p>
   <label class="field" for="dwell"><span data-i18n="dwell"></span><input id="dwell" min="0" max="1000" step="25" type="range"><output id="dwellVal"></output></label>
   <label class="field" for="push"><span data-i18n="push"></span><input id="push" min="1" max="80" step="1" type="range"><output id="pushVal"></output></label>
@@ -151,12 +161,45 @@
   <p class="countdown" id="time"></p>
  </div>
  <div id="keyboardDialog" hidden>
-  <p data-i18n="keyboardScope"></p>
+  <p id="keyboardScope" data-i18n="keyboardScope"></p>
   <div id="keyboardDevices"></div>
   <p class="key-notice" data-i18n="keyboardPrivacy"></p>
   <div class="buttons">
    <button class="secondary" data-action="close" data-i18n="cancel"></button>
    <button class="primary" id="confirmKeyboard" data-i18n="keyboardAllow" disabled></button>
+  </div>
+ </div>
+ <div id="healthDialog" hidden>
+  <div id="healthLink" hidden>
+   <div class="link-picker">
+    <span class="index" id="healthNumber"></span>
+    <select id="healthPeer" data-label="directPeer"></select>
+    <span id="healthVersion"></span>
+   </div>
+   <div class="measurements">
+    <dl class="metrics">
+     <div><dt data-i18n="rttNow"></dt><dd><strong id="rttNow">—</strong> ms</dd></div>
+     <div><dt data-i18n="rttMedian"></dt><dd><strong id="rttMedian">—</strong> ms</dd></div>
+     <div><dt data-i18n="rttPeak"></dt><dd><strong id="rttPeak">—</strong> ms</dd></div>
+    </dl>
+    <div class="plot">
+     <svg id="rttChart" viewBox="0 0 360 72" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4275f7" stop-opacity=".28"/><stop offset="1" stop-color="#4275f7" stop-opacity=".01"/></linearGradient></defs>
+      <path d="M2 6H358M2 36H358M2 66H358" stroke="#dfe7fd" stroke-dasharray="4 4"/>
+      <path id="rttArea" fill="url(#fill)"/>
+      <path id="rttPath" stroke="#3668ed" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+      <circle id="rttDot" r="4" fill="#3567f1" stroke="white" stroke-width="1.5"/>
+     </svg>
+     <div id="chartEmpty"></div>
+    </div>
+    <div class="chart-caption"><span data-i18n="healthWindow"></span><span id="breaks"></span></div>
+   </div>
+  </div>
+  <p id="healthTip"></p>
+  <div class="edge-report">
+   <h3 data-i18n="sessionCrossings"></h3>
+   <span id="crossSummary"></span>
+   <p id="edgeResult"></p>
   </div>
  </div>
  <div id="resetDialog" hidden>

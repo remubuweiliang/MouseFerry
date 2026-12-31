@@ -82,7 +82,18 @@ function align(places,index,anchor,side) {
   if(side==="bottom")y=r.y+r.h
   return moveTile(places,index,x,y,0)
 }
-function seams(places) {
+function seams(places,fullEdge=false) {
+  if(fullEdge&&places.length===2){
+    const [a,b]=places
+    if(a.y<b.y+b.h&&b.y<a.y+a.h&&!intersects(a,b)){
+      const [l,r]=a.x<b.x?[a,b]:[b,a]
+      return [{x:l.x+l.w,y:l.y,w:0,h:l.h},{x:r.x,y:r.y,w:0,h:r.h}]
+    }
+    if(a.x<b.x+b.w&&b.x<a.x+a.w&&!intersects(a,b)){
+      const [t,bottom]=a.y<b.y?[a,b]:[b,a]
+      return [{x:t.x,y:t.y+t.h,w:t.w,h:0},{x:bottom.x,y:bottom.y,w:bottom.w,h:0}]
+    }
+  }
   const segments=[]
   places.forEach((a,i)=>{
     for(const b of places.slice(i+1)){

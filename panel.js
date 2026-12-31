@@ -92,7 +92,7 @@ function setModal(type,title) {
   text("dialogTitle",title)
   if(modal===type&&dialog.open)return
   modal=type
-  for(const id of ["help","manage","forgetDialog","resetDialog","keyboardDialog","tuning","discover","pairDialog"]){
+  for(const id of ["help","manage","forgetDialog","resetDialog","keyboardDialog","healthDialog","tuning","discover","pairDialog"]){
     show(id,id===type||(type==="pair"&&id==="pairDialog"))
   }
   if(!dialog.open)dialog.showModal()
@@ -123,6 +123,11 @@ $("grant").onclick=()=>post("permission")
 $("network").onclick=()=>post("network")
 $("quit").onclick=()=>post("quit")
 $("pause").onclick=()=>send(current.paused?"resume":"pause")
+$("connection").onclick=()=>{
+  setModal("healthDialog",t("health"))
+  renderHealth(current)
+}
+$("healthPeer").onchange=()=>renderHealth(current)
 $("arm").onclick=()=>send(current.pairing?"cancel":"open")
 $("invite").onclick=()=>{
   setModal("discover",t("invite"))
@@ -219,28 +224,109 @@ function nameFor(i){
   const siblings=current.desk.tiles.filter(q=>q.slot===entry.slot)
   return nodeFor(entry.slot).name+(siblings.length>1?" · "+(siblings.indexOf(entry)+1):"")
 }
+function renderHistory(samples,empty){
+  const good=samples.filter(n=>n>0).sort((a,b)=>a-b)
+  const half=Math.floor(good.length/2),last=samples.at(-1),peak=good.at(-1)
+  const middle=good.length%2?good[half]:(good[half-1]+good[half])/2
+  text("rttNow",String(last||"—"))
+  text("rttMedian",good.length?String(middle):"—")
+  text("rttPeak",String(peak||"—"))
+  text("chartEmpty",empty)
+  show("chartEmpty",!good.length)
+  const dot=$("rttDot")
+  dot.style.display=last?"":"none"
+  let path="",area="",run=""
+  for(let i=0;i<samples.length;i++){
+    const ms=samples[i]
+    if(!ms)continue
+    const x=354-12*(samples.length-1-i), y=66-60*ms/peak
+    const point=x+" "+y.toFixed(2)
+    path+=(run?"L":"M")+point
+    if(!run)run="M"+x+" 68"
+    run+="L"+point
+    if(!samples[i+1]){
+      if(!samples[i-1])path+="l0 0"
+      area+=run+"L"+x+" 68Z"
+      run=""
+    }
+    if(i===samples.length-1){
+      dot.setAttribute("cx",x)
+      dot.setAttribute("cy",y)
+    }
+  }
+  $("rttPath").setAttribute("d",path)
+  $("rttArea").setAttribute("d",area)
+}
+function renderHealth(v){
+  if(modal!=="healthDialog")return
+  const pick=$("healthPeer")
+  const peerKey=JSON.stringify(v.peers)
+  if(pick.dataset.peers!==peerKey){
+    const selected=pick.value
+    pick.replaceChildren(...v.peers.map(p=>new Option(p.device.name,String(p.slot))))
+    if(v.peers.some(p=>String(p.slot)===selected))pick.value=selected
+    pick.dataset.peers=peerKey
+  }
+  show("healthLink",v.peers.length>0)
+  const peer=v.peers.find(p=>p.slot===Number(pick.value))
+  const online=peer&&(v.guest?v.online:v.desk.nodes.some(n=>n.slot===peer.slot&&n.online))
+  if(peer){
+    const data=v.health?.[peer.slot]||{}
+    text("healthNumber",String(peer.slot))
+    theme($("healthNumber"),peer.slot)
+    const version=data.version?"v"+data.version:""
+    text("healthVersion",[peer.device.platform,version].filter(Boolean).join(" · "))
+    $("healthVersion").title=$("healthVersion").textContent
+    text("breaks",t("interruptions")+" "+(data.interruptions||0))
+    renderHistory(online?data.samples||[]:[],t(!online?"disconnected":"rttEmpty"))
+  }
+  text("healthTip",t(v.paused?"pauseHint":!peer?"healthEmpty":!online?"retryHint":v.guest?"healthVia":"healthDirect"))
+  text("crossSummary",$("crossings").textContent)
+  text("edgeResult",t(v.last_edge||"edgeIdle"))
+}
+let rosterKey
 function renderRoster(v){
   document.body.classList.toggle("crowded",v.desk.nodes.length>=4)
   const roster=$("roster")
+  const key=JSON.stringify([v.desk.revision,v.desk.nodes,v.peers,v.self,v.guest,v.locale,v.online,v.addresses])
+  const rebuild=rosterKey!==key
+  rosterKey=key
   const old=roster.scrollTop
-  roster.replaceChildren()
+  if(rebuild)roster.replaceChildren()
   for(const n of v.desk.nodes){
     const self=n.slot===v.self
     const peer=v.peers.find(p=>p.slot===n.slot)
-    const row=document.createElement("div")
-    row.innerHTML='<span class="index"></span><button class="meta"><strong></strong><small></small></button><span class="light"></span>'
-    row.className="device"+(!n.online||!n.ready?" off":"")
-    row.dataset.slot=n.slot
-    row.querySelector(".index").textContent=n.slot
-    theme(row,n.slot)
+    const row=rebuild?document.createElement("div"):roster.querySelector('[data-slot="'+n.slot+'"]')
+    if(rebuild){
+      row.innerHTML='<span class="index"></span><button class="meta"><span class="device-name"><strong></strong><svg class="icon keyboard-badge" hidden><use href="#i-key"/></svg></span><small></small></button><span class="light"></span>'
+      row.className="device"+(!n.online||!n.ready?" off":"")
+      row.dataset.slot=n.slot
+      row.querySelector(".index").textContent=n.slot
+      row.querySelector("strong").textContent=n.name+(self?" · "+t("thisComputer"):"")
+      row.querySelector(".keyboard-badge").setAttribute("aria-label",t("keyboardTo"))
+      row.classList.toggle("focused",v.desk.tiles[selected]?.slot===n.slot)
+      theme(row,n.slot)
+    }
+    const badge=row.querySelector(".keyboard-badge")
+    badge.toggleAttribute("hidden",!(v.keyboard?.enabled&&v.keyboard?.mask&&n.slot===v.keyboard.focus))
     const meta=row.querySelector(".meta")
-    meta.firstElementChild.textContent=n.name+(self?" · "+t("thisComputer"):"")
     const ip=self?v.addresses?.[0]:peer?.device.ip
     const tag=n.slot===1&&v.peers.length&&(!v.guest||v.online)?t("manager"):""
     const state=!n.online?t("disconnected"):!n.ready?t("notReady"):""
     const rtt=v.latency?.[n.slot], elapsed=rtt?rtt+" ms":""
-    meta.lastElementChild.textContent=[n.platform,state||tag,elapsed,ip].filter(Boolean).join(" · ")
+    const summary=[n.platform,state||tag,elapsed].filter(Boolean).join(" · ")
+    const detail=meta.lastElementChild
+    if(detail.dataset.summary!==summary){
+      detail.dataset.summary=summary
+      detail.textContent=summary
+      if(ip){
+        const address=document.createElement("span")
+        address.textContent=" · "+ip
+        detail.append(address)
+      }
+    }
     meta.title=[n.name,n.platform,state||tag,ip,elapsed&&t("roundTrip")+" "+elapsed].filter(Boolean).join(" · ")
+    if(!rebuild)continue
     const index=v.desk.tiles.findIndex(q=>q.slot===n.slot)
     meta.disabled=index<0
     meta.onclick=()=>{selected=index;resetView();paint()}
@@ -272,6 +358,8 @@ function renderKeyboard(v) {
   const peers=keyPeers(v), target=v.desk.nodes.find(n=>n.slot===k.focus)
   toggle.checked=!!k.enabled
   toggle.disabled=!k.enabled&&(!peers.length||v.remote||v.paused||!v.ready)
+  show("keyboardManage",k.enabled)
+  $("keyboardManage").disabled=!peers.length||v.remote||v.paused||!v.ready
   const hint=v.paused?t("pauseHint"):
     !k.enabled&&v.remote?t("keyboardLocalOnly"):
     !peers.length?(v.online?t("keyboardUpgrade"):t("keyboardConnect")):
@@ -283,7 +371,17 @@ function renderKeyboard(v) {
   text("keyboardHint",hint)
   $("keyboardHint").title=hint
   $("keyboardHint").classList.toggle("active",!!k.enabled&&!!target&&!v.paused)
-  if(modal==="keyboardDialog"&&toggle.disabled)closeDialog()
+  if(modal==="keyboardDialog"){
+    if(toggle.disabled||v.remote||v.paused||!v.ready||!!k.enabled!==!!current?.keyboard?.enabled)closeDialog()
+    else if(k.mask!==current?.keyboard?.mask)renderGrants(k)
+  }
+}
+function renderGrants(k){
+  for(const state of all("#keyboardDevices .grant-state")){
+    const mutual=!!(k.mask&Number(state.dataset.bit))
+    state.textContent=t(mutual?"keyboardMutual":"keyboardPending")
+    state.classList.toggle("mutual",mutual)
+  }
 }
 function chosenKeyPeers(){
   return all("#keyboardDevices input:checked").map(el=>el.value)
@@ -293,6 +391,11 @@ $("keyboardToggle").onchange=()=>{
   const enabled=current.keyboard?.enabled
   $("keyboardToggle").checked=!!enabled
   if(enabled){send("keyboard",{key_peers:[]});return}
+  openKeyboard()
+}
+$("keyboardManage").onclick=openKeyboard
+function openKeyboard(){
+  const k=current.keyboard||{}
   const list=$("keyboardDevices")
   list.replaceChildren()
   for(const n of keyPeers(current)){
@@ -300,13 +403,24 @@ $("keyboardToggle").onchange=()=>{
     const name=document.createElement("strong"),details=document.createElement("small")
     box.type="checkbox"
     box.value=n.key_id
+    const bit=1<<(n.slot-1)
+    box.checked=!!(k.selected&bit)
     name.textContent=n.slot+" · "+n.name
     details.textContent=n.platform+" · "+n.key_id.slice(0,8).toUpperCase()
+    if(box.checked){
+      const state=document.createElement("small")
+      state.dataset.bit=bit
+      state.className="grant-state"
+      name.append(state)
+    }
     row.append(box,name,details)
     list.append(row)
   }
-  $("confirmKeyboard").disabled=true
-  setModal("keyboardDialog",t("keyboardFollow"))
+  renderGrants(k)
+  text("keyboardScope",t(k.enabled?"keyboardEditHint":"keyboardScope"))
+  text("confirmKeyboard",t(k.enabled?"keyboardUpdate":"keyboardAllow"))
+  $("confirmKeyboard").disabled=chosenKeyPeers().length===0
+  setModal("keyboardDialog",t(k.enabled?"keyboardManage":"keyboardFollow"))
 }
 $("confirmKeyboard").onclick=()=>{
   const ids=chosenKeyPeers()
@@ -333,6 +447,9 @@ function renderConnection(v){
   show("leave",v.guest)
   show("reset",!v.guest&&paired)
   $("reset").disabled=v.remote
+  show("history",!v.guest&&paired)
+  $("undo").disabled=!v.can_undo||v.remote||v.guest
+  $("redo").disabled=!v.can_redo||v.remote||v.guest
   const hint=v.paused?"pauseHint":v.pairing?"waitingHint":!paired?"idleHint":
     !v.online?"retryHint":v.guest?"acceptedHint":v.peers.length===7?"fullGroup":"addHint"
   text("helpJoin",t(hint))
@@ -342,6 +459,7 @@ function renderConnection(v){
   if(!v.ready)notices.push(t(mac?"permissionHint":"hookFailed"))
   if(v.message)notices.push(v.message)
   if(v.online&&!v.ready)text("connection",t("notReady"))
+  $("connection").setAttribute("aria-label",$("connection").textContent+" · "+t("health"))
   text("message",notices.join("  "))
   show("notice",notices.length>0)
   show("grant",mac&&!v.ready)
@@ -370,6 +488,17 @@ function zoomBy(factor){
 $("minus").onclick=()=>zoomBy(1/1.25)
 $("plus").onclick=()=>zoomBy(1.25)
 $("fit").onclick=()=>{resetView();paint()}
+for(const step of ["undo","redo"])$(step).onclick=()=>{
+  if(!current.remote&&!current.guest&&!dragging&&!sliding)send("layout",{layout:{step,revision:current.desk.revision}})
+}
+document.addEventListener("keydown",e=>{
+  if(!current||current.guest||current.remote||!languageMenu.hidden||dialog.open||e.altKey||!(e.ctrlKey||e.metaKey))return
+  if(e.target.closest?.("input,select,textarea,[contenteditable]"))return
+  const key=e.key.toLowerCase()
+  if(key!=="z"&&key!=="y")return
+  e.preventDefault()
+  if(!e.repeat)$(key==="y"||e.shiftKey?"redo":"undo").click()
+})
 $("reset").onclick=()=>setModal("resetDialog",t("reset"))
 $("confirmReset").onclick=()=>{
   closeDialog()
@@ -435,10 +564,12 @@ function paint(){
     theme(el,tile.slot)
     nodes.push(el)
   }
-  for(const l of project(seams(draft.places),view)){
+  const full=d.full_edge_ready&&draft.rules.full_edge
+  for(const [i,l] of project(seams(draft.places,full),view).entries()){
     const line=document.createElement("div")
     line.className="seam"
-    Object.assign(line.style,{left:l.x-(l.w?0:1.5)+"px",top:l.y-(l.h?0:1.5)+"px",width:(l.w||3)+"px",height:(l.h||3)+"px"})
+    const shift=full?(i?2.6:-2.6):0
+    Object.assign(line.style,{left:l.x+(l.w?0:shift-1.5)+"px",top:l.y+(l.h?0:shift-1.5)+"px",width:(l.w||3)+"px",height:(l.h||3)+"px"})
     nodes.push(line)
   }
   const focus=document.activeElement?.dataset.index
@@ -532,11 +663,15 @@ $("prefs").onclick=()=>{
   editingGuard=true
   for(const [id,unit] of Object.entries(ruleUnits))range(id,draft.rules[id],unit)
   $("reverse").checked=draft.rules.reverse
+  $("fullEdge").checked=!!draft.rules.full_edge
+  $("fullEdge").disabled=!current.desk.full_edge_ready&&!draft.rules.full_edge
+  text("fullEdgeHint",t(current.desk.full_edge_ready?"fullEdgeHint":"fullEdgeNeedsPair"))
   setModal("tuning",t("preferences"))
 }
 $("saveRules").onclick=()=>{
   for(const id of Object.keys(ruleUnits))draft.rules[id]=Number($(id).value)
   draft.rules.reverse=$("reverse").checked
+  draft.rules.full_edge=$("fullEdge").checked
   closeDialog()
   commit()
 }
@@ -561,11 +696,14 @@ window.receive=v=>{
   renderConnection(v)
   renderKeyboard(v)
   renderPair(v)
+  renderHealth(v)
+  const redraw=changed||v.error||v.remote!==current?.remote||v.locale!==current?.locale
   current=v
-  paint()
+  if(redraw)paint()
   if(v.error)toast(v.error)
 }
 new ResizeObserver(paint).observe($("canvas"))
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)send("state")})
 setInterval(()=>{if(!document.hidden)send("state")},500)
+setInterval(()=>{if(modal==="discover"&&!document.hidden)send("refresh")},2500)
 send("state")

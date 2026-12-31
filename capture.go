@@ -126,11 +126,15 @@ func (c *capture) claim(p packet) bool {
 	c.counts.Received++
 	return true
 }
-func (c *capture) snapshot() (remote, receiving bool, counts crossingCounts) {
+func (c *capture) snapshot() (remote, receiving bool, counts crossingCounts, lastEdge string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	receiving = c.inbound.Type != ""
-	return receiving || c.p != nil && c.p.remote, receiving, c.counts
+	// 排障页仅显示本次布局最近一次触边结果，不保存坐标、按键或移动轨迹。
+	if c.p != nil {
+		lastEdge = c.p.lastEdge
+	}
+	return receiving || c.p != nil && c.p.remote, receiving, c.counts, lastEdge
 }
 
 func (c *capture) receiving() bool {
@@ -151,6 +155,7 @@ func (c *capture) restore(seq uint64) {
 	}
 	c.warp(false, c.p.fallback)
 	c.p.remote = false
+	c.p.lastEdge = "edgeDeclined"
 	c.keys.local()
 	c.keys.here = false
 	c.p.buttons = 0

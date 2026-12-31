@@ -4,16 +4,49 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 )
 
 // 上报的屏幕和设备身份只能来自已认证的连接，界面只提交位置和偏好。
 type layoutEdit struct {
+	Step     string      `json:"step,omitempty"`
 	Revision uint64      `json:"revision"`
 	Places   []placement `json:"places"`
 	Speeds   map[int]int `json:"speeds"`
 	Rules    rules       `json:"rules"`
 	Reset    bool        `json:"reset"`
+}
+
+// 仅保留当前屏幕组合的编辑记录。里面没有连接、身份和键盘授权。
+type layoutHistory struct {
+	undo, redo []layoutEdit
+}
+
+func (h *layoutHistory) change(u, before layoutEdit) (layoutEdit, error) {
+	from, to := &h.undo, &h.redo
+	switch u.Step {
+	case "":
+		h.redo = nil
+		h.undo = append(h.undo, before)
+		if len(h.undo) > 20 {
+			h.undo = h.undo[1:]
+		}
+		return u, nil
+	case "undo":
+	case "redo":
+		from, to = to, from
+	default:
+		return layoutEdit{}, errors.New("badRequest")
+	}
+	if len(*from) == 0 {
+		return layoutEdit{}, errors.New("staleLayout")
+	}
+	i := len(*from) - 1
+	u = (*from)[i]
+	*from = (*from)[:i]
+	*to = append(*to, before)
+	return u, nil
 }
 
 func editBoard(d board) layoutEdit {
@@ -119,6 +152,7 @@ func (a *station) makeDeskLocked() board {
 			}
 			if n.Ready {
 				d.appendMonitors(n, l.monitors)
+				d.FullEdgeReady = l.fullEdge && len(a.Trusted) == 1 && len(d.Tiles) == 2 && a.ready
 			}
 		}
 		d.Nodes = append(d.Nodes, n)
@@ -161,6 +195,15 @@ func (a *station) changeLayout(u layoutEdit) error {
 	if a.turn.Seq != 0 || a.capture.remote() || a.dst.active {
 		return errors.New("returnLocal")
 	}
+	before := editBoard(a.desk)
+	if u.Step == "" && !u.Reset && u.Rules == before.Rules && slices.Equal(u.Places, before.Places) && maps.Equal(u.Speeds, before.Speeds) {
+		return nil
+	}
+	history := a.history
+	u, err := history.change(u, before)
+	if err != nil {
+		return err
+	}
 	cfg := a.settings
 	cfg.Trusted = slices.Clone(cfg.Trusted)
 	cfg.Profiles = slices.Clone(cfg.Profiles)
@@ -196,5 +239,6 @@ func (a *station) changeLayout(u layoutEdit) error {
 		a.desk = board{}
 	}
 	a.rebuildLocked()
+	a.history = history
 	return nil
 }

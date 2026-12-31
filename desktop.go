@@ -30,7 +30,7 @@ func (a *station) dispatch(raw string) string {
 		switch r.Op {
 		case "state":
 		case "refresh":
-			a.signal()
+			a.requestScan()
 		case "pause":
 			err = a.pause(true)
 		case "resume":

@@ -3,6 +3,15 @@ const assert = require("node:assert/strict")
 const {fitView, moveTile, isConnected, resizeTile, editFrom, align, seams} = require("./layout.js")
 const row = [{x:0,y:0,w:600,h:340},{x:600,y:0,w:400,h:250}]
 
+test("整边预览覆盖两侧高度和上下宽度，不能越过对角或第三台屏幕",()=>{
+ const b={x:640,y:35,w:400,h:250}
+ assert.deepEqual(seams([b,row[0]],true),[{x:600,y:0,w:0,h:340},{x:640,y:35,w:0,h:250}])
+ assert.deepEqual(seams([row[0],{...b,x:21,y:-250}],true),[{x:21,y:0,w:400,h:0},{x:0,y:0,w:600,h:0}])
+ assert.deepEqual(seams([row[0],{...b,y:400}],true),[])
+ const three=[...row,{x:1000,y:25,w:400,h:250}]
+ assert.deepEqual(seams(three,true),seams(three))
+})
+
 test("自由放置、吸附四边和底部对齐，保留负坐标",()=>{
  for(const [x,y,want] of [[-399,2,[-400,0]],[601,89,[600,90]],[100,-249,[100,-250]],[102,338,[100,340]],[745,35,[745,35]]]){
   const next=moveTile(row,1,x,y,7)

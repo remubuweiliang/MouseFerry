@@ -219,14 +219,33 @@ func (a *station) reconnect(ip string, slot int) error {
 	return errors.New("cannotJoin")
 }
 
+// 仅在添加设备的面板请求时做一次通用发现。离线设备的定向查找不受影响。
+func (a *station) requestScan() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.available() && !a.Guest && !a.scan && time.Since(a.lastScan) >= 750*time.Millisecond {
+		a.scan = true
+		a.signal()
+	}
+}
+func (a *station) takeScanLocked() bool {
+	if !a.scan {
+		return false
+	}
+	a.scan = false
+	a.lastScan = time.Now()
+	return true
+}
+
 // 每条连接独立验证已保存的对端身份。广播和手填地址只能改变尝试连接的 IP。
 func (a *station) search(ctx context.Context, bands []netip.Prefix) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.available() || a.Guest || time.Now().Before(a.armed) {
+	scan := a.takeScanLocked()
+	if len(bands) == 0 || !a.available() || a.Guest || time.Now().Before(a.armed) {
 		return
 	}
-	if a.active == nil && len(a.Trusted) < maxMachines-1 {
+	if scan && a.active == nil && len(a.Trusted) < maxMachines-1 {
 		for _, p := range bands {
 			go a.probe(ctx, p, "?")
 		}
@@ -316,9 +335,7 @@ func (a *station) network(ctx context.Context) {
 				message = "noDiscovery"
 			}
 		}
-		if len(bands) > 0 {
-			a.search(ctx, bands)
-		}
+		a.search(ctx, bands)
 		a.mu.Lock()
 		a.networkError = message
 		a.mu.Unlock()

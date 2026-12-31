@@ -178,7 +178,7 @@ func TestWindowsOneReportReturn(t *testing.T) {
 			hit, _ := s.decode(0x200, tc.hit, tc.inside, 0, 0)
 			cross(t, p, hit, now)
 			now = now.Add(time.Second)
-			ret := p.handle(input{dx: -2 * hit.dx, dy: -2 * hit.dy}, now)
+			ret := p.handle(input{dx: -hit.dx, dy: -hit.dy}, now)
 			if !ret.leave || ret.warp != tc.inside {
 				t.Fatalf("wrong return %+v", ret)
 			}

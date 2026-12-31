@@ -75,7 +75,8 @@ func TestRouteBetweenMembersAndBackThroughOffset(t *testing.T) {
 	now := time.Now()
 	a := cross(t, p, input{x: 2559, y: 720, dx: 10}, now)
 	b := p.handle(input{dx: 2600}, now)
-	if a.frame.To != 2 || !b.enter || b.depart.To != 2 || b.depart.Type != "leave" || b.frame.To != 3 || b.frame.X != -1274 || b.frame.Y != 360 {
+	// B 屏越过右边缘 37 像素，换算到 C 屏为 25 像素。
+	if a.frame.To != 2 || !b.enter || b.depart.To != 2 || b.depart.Type != "leave" || b.frame.To != 3 || b.frame.X != -1255 || b.frame.Y != 360 {
 		t.Fatalf("A to B to C wrong: %+v", b)
 	}
 	c := p.handle(input{dx: -50}, now)
@@ -83,7 +84,7 @@ func TestRouteBetweenMembersAndBackThroughOffset(t *testing.T) {
 		t.Fatal("C to B wrong", c)
 	}
 	r := p.handle(input{dx: -2600}, now)
-	if !r.leave || r.warp.y != 720 || r.warp.x != 2549 {
+	if !r.leave || r.warp.y != 720 || r.warp.x != 2510 {
 		t.Fatal("return to originating machine", r)
 	}
 	d.Tiles = append(d.Tiles[:1], d.Tiles[2])

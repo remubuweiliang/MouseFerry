@@ -10,6 +10,8 @@ var errFrame = errors.New("无效的鼠标会话")
 // 管理机维护一份布局。拓扑改变时终止旧一轮控制，迟到的事件不能发给复用该编号的新设备。
 func (a *station) rebuildLocked() {
 	a.releaseLocked()
+	// 设备或显示器改变时旧位置不再适用。布局编辑成功后由调用方恢复本次历史。
+	a.history = layoutHistory{}
 	a.revision++
 	a.self = 1
 	a.desk = a.makeDeskLocked()

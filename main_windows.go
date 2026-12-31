@@ -220,7 +220,7 @@ func (p *winPanel) open() error {
 }
 func (p *winPanel) updateTrayTip() {
 	tip := p.app.localize("trayTip")
-	if destination := p.app.keyboardLabel(); destination != "" {
+	if _, _, destination := p.app.keyboardMenu(); destination != "" {
 		tip = "MouseFerry · " + destination
 	}
 	if p.tip == tip {
@@ -256,7 +256,12 @@ func (p *winPanel) trayMenu() {
 	if v.Paused {
 		label = "resume"
 	}
-	for i, key := range []string{"showApp", label, "quit"} {
+	actions := []string{"showApp", label}
+	if v.Keyboard.Enabled {
+		actions = append(actions, "keyboardStop")
+	}
+	actions = append(actions, "quit")
+	for i, key := range actions {
 		s := tr(v.Locale, key)
 		user32.NewProc("AppendMenuW").Call(menu, 0, uintptr(i+1), uintptr(unsafe.Pointer(wide(s))))
 	}
@@ -264,12 +269,19 @@ func (p *winPanel) trayMenu() {
 	user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&pt)))
 	user32.NewProc("SetForegroundWindow").Call(p.hwnd)
 	item, _, _ := user32.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(pt.x), uintptr(pt.y), 0, p.hwnd, 0)
-	switch item {
-	case 1:
+	if item == 0 || item > uintptr(len(actions)) {
+		return
+	}
+	switch actions[item-1] {
+	case "showApp":
 		p.show()
-	case 2:
+	case "pause", "resume":
 		p.app.pause(!v.Paused)
-	case 3:
+	case "keyboardStop":
+		p.app.setKeyboard(nil)
+		p.refreshMouse()
+		p.updateTrayTip()
+	case "quit":
 		user32.NewProc("DestroyWindow").Call(p.hwnd)
 	}
 }

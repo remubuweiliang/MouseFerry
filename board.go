@@ -97,10 +97,11 @@ func sortMonitors(ms []monitor) {
 }
 
 type rules struct {
-	Dwell   int  `json:"dwell"`
-	Push    int  `json:"push"`
-	Corner  int  `json:"corner"`
-	Reverse bool `json:"reverse"`
+	FullEdge bool `json:"full_edge,omitempty"`
+	Dwell    int  `json:"dwell"`
+	Push     int  `json:"push"`
+	Corner   int  `json:"corner"`
+	Reverse  bool `json:"reverse"`
 }
 
 func defaultRules() rules { return rules{Push: 1, Corner: 8} }
@@ -139,10 +140,11 @@ type node struct {
 }
 
 type board struct {
-	Revision uint64 `json:"revision"`
-	Tiles    []tile `json:"tiles"`
-	Nodes    []node `json:"nodes"`
-	Rules    rules  `json:"rules"`
+	FullEdgeReady bool   `json:"full_edge_ready,omitempty"`
+	Revision      uint64 `json:"revision"`
+	Tiles         []tile `json:"tiles"`
+	Nodes         []node `json:"nodes"`
+	Rules         rules  `json:"rules"`
 }
 
 func (d board) valid() bool {
@@ -207,17 +209,23 @@ func axes(p placement, side int) (int, int, int, int) {
 	return p.X, p.Y, p.W, p.H
 }
 
+func (d board) fullEdge() bool {
+	return d.Rules.FullEdge && d.FullEdgeReady && len(d.Tiles) == 2 && d.Tiles[0].Slot != d.Tiles[1].Slot
+}
+
 // 沿着鼠标出界点的射线找最近的可用屏幕，可越过空隙或已离线的电脑。
 func (d board) next(from, side int, f float64) (int, float64) {
 	x, y, w, h := axes(d.Tiles[from].Place, side)
 	u := float64(y) + f*float64(h)
+	// 只拉伸两块相对的边，不改变屏内的物理速度。错位到对角线的屏幕不能穿越。
+	full := d.fullEdge()
 	best, gap, pos := -1, math.MaxInt, 0.0
 	for i, t := range d.Tiles {
 		if i == from || len(d.Nodes) > 0 && !d.live(t.Slot) {
 			continue
 		}
 		tx, ty, tw, th := axes(t.Place, side)
-		if u < float64(ty) || u > float64(ty+th) || y >= ty+th || ty >= y+h {
+		if y >= ty+th || ty >= y+h || !full && (u < float64(ty) || u > float64(ty+th)) {
 			continue
 		}
 		dist := tx - (x + w)
@@ -225,6 +233,9 @@ func (d board) next(from, side int, f float64) (int, float64) {
 			dist = x - (tx + tw)
 		}
 		if dist >= 0 && dist < gap {
+			if full {
+				return i, f
+			}
 			gap, best, pos = dist, i, (u-float64(ty))/float64(th)
 		}
 	}

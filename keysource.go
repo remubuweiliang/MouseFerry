@@ -1,7 +1,7 @@
 package main
 
-// 只有实际发给远端、尚未松开的键才需要跟踪。换目标时要等原按键松开，
-// 避免把系统自动重复或一个孤立的抬键交给下一台电脑。
+// 仅在共享期间跟踪尚未松开的键。按下和松开必须在同一台电脑，
+// 跨屏时系统自动重复的按键不能落到下一台电脑。
 type keySource struct {
 	watch, here bool
 	to          int
@@ -12,6 +12,7 @@ type keySource struct {
 const (
 	keySent    = 1
 	keyUntilUp = 2
+	keyLocal   = 3
 )
 
 func (k *keySource) local() {
@@ -46,11 +47,15 @@ func (c *capture) key(k uint8, down bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	s := &c.keys
-	if s.held[k] == keyUntilUp {
+	if state := s.held[k]; state == keyUntilUp || state == keyLocal {
 		if !down {
 			s.held[k] = 0
 		}
-		return true
+		return state == keyUntilUp
+	}
+	if c.p != nil && s.watch && s.to == 0 && down {
+		s.held[k] = keyLocal
+		return false
 	}
 	if c.p == nil || s.to == 0 || !down && s.held[k] != keySent {
 		return false

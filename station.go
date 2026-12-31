@@ -13,8 +13,10 @@ import (
 )
 
 type link struct {
-	rtt                       atomic.Int64
+	rtt                       roundTrips
+	version                   string
 	keys                      bool
+	fullEdge                  bool
 	keyPeers                  []string
 	ctx                       context.Context
 	cancel                    context.CancelFunc
@@ -49,12 +51,16 @@ type station struct {
 	devices                      map[string]found
 	manual                       map[string]string
 	addresses                    []string
+	scan                         bool
+	lastScan                     time.Time
+	interruptions                [maxMachines + 1]uint64
 	wake                         chan struct{}
 	capture                      capture
 	hotkey                       atomic.Bool
 	inject                       func([]mouseInput) error
 	dst                          target
 	desk                         board
+	history                      layoutHistory
 	self                         int
 	revision                     uint64
 	turn                         packet
@@ -70,35 +76,39 @@ type station struct {
 	done                         chan struct{}
 }
 type status struct {
-	Latency     map[int]int `json:"latency,omitempty"`
-	Language    string      `json:"language,omitempty"`
-	Paused      bool        `json:"paused"`
-	Guest       bool        `json:"guest"`
-	Upgrade     bool        `json:"upgrade"`
-	Peers       []member    `json:"peers"`
-	Desk        board       `json:"desk"`
-	Self        int         `json:"self"`
-	Locale      string      `json:"locale"`
-	Platform    string      `json:"platform"`
-	Name        string      `json:"name"`
-	Ready       bool        `json:"ready"`
-	Online      bool        `json:"online"`
-	Remote      bool        `json:"remote"`
-	Receiving   bool        `json:"receiving"`
-	Hotkey      bool        `json:"hotkey"`
-	Pairing     bool        `json:"pairing"`
-	Stage       string      `json:"stage,omitempty"`
-	Ticket      string      `json:"ticket,omitempty"`
-	Code        string      `json:"code,omitempty"`
-	Candidate   string      `json:"candidate,omitempty"`
-	CandidateIP string      `json:"candidate_ip,omitempty"`
-	Seconds     int         `json:"seconds,omitempty"`
-	Message     string      `json:"message,omitempty"`
-	Devices     []device    `json:"devices"`
-	Addresses   []string    `json:"addresses"`
+	Health      map[int]linkHealth `json:"health,omitempty"`
+	Latency     map[int]int        `json:"latency,omitempty"`
+	Language    string             `json:"language,omitempty"`
+	Paused      bool               `json:"paused"`
+	Guest       bool               `json:"guest"`
+	Upgrade     bool               `json:"upgrade"`
+	Peers       []member           `json:"peers"`
+	Desk        board              `json:"desk"`
+	CanUndo     bool               `json:"can_undo,omitempty"`
+	CanRedo     bool               `json:"can_redo,omitempty"`
+	Self        int                `json:"self"`
+	Locale      string             `json:"locale"`
+	Platform    string             `json:"platform"`
+	Name        string             `json:"name"`
+	Ready       bool               `json:"ready"`
+	Online      bool               `json:"online"`
+	Remote      bool               `json:"remote"`
+	Receiving   bool               `json:"receiving"`
+	Hotkey      bool               `json:"hotkey"`
+	Pairing     bool               `json:"pairing"`
+	Stage       string             `json:"stage,omitempty"`
+	Ticket      string             `json:"ticket,omitempty"`
+	Code        string             `json:"code,omitempty"`
+	Candidate   string             `json:"candidate,omitempty"`
+	CandidateIP string             `json:"candidate_ip,omitempty"`
+	Seconds     int                `json:"seconds,omitempty"`
+	Message     string             `json:"message,omitempty"`
+	Devices     []device           `json:"devices"`
+	Addresses   []string           `json:"addresses"`
 
 	Keyboard  keyboardStatus `json:"keyboard"`
 	Crossings crossingCounts `json:"crossings"`
+	LastEdge  string         `json:"last_edge,omitempty"`
 }
 
 func newStation(s *store, windows bool, name string, screen size) *station {
@@ -117,18 +127,25 @@ func (a *station) view() status {
 	defer a.mu.Unlock()
 	now := time.Now()
 	v := status{Language: a.Language, Paused: a.Paused, Guest: a.Guest, Upgrade: a.Upgrade, Platform: a.platform, Locale: a.localeLocked(), Self: a.self, Name: a.name, Ready: a.ready, Desk: a.desk, Hotkey: a.hotkey.Load(), Message: a.message, Addresses: a.addresses, Peers: append([]member{}, a.Trusted...), Devices: []device{}}
-	v.Remote, v.Receiving, v.Crossings = a.capture.snapshot()
+	v.Remote, v.Receiving, v.Crossings, v.LastEdge = a.capture.snapshot()
+	v.CanUndo, v.CanRedo = len(a.history.undo) > 0, len(a.history.redo) > 0
 	v.Keyboard = a.keyboardStatusLocked()
+	if len(a.Trusted) > 0 {
+		v.Health = make(map[int]linkHealth, len(a.Trusted))
+	}
 	for _, m := range a.Trusted {
+		h := linkHealth{Interruptions: a.interruptions[m.Slot]}
 		if l := a.links[m.Device.ID]; l != nil && l.online && l.ctx.Err() == nil {
 			v.Online = true
-			if ms := l.rtt.Load(); ms > 0 {
+			h.Version, h.Samples = l.version, l.rtt.values()
+			if n := len(h.Samples); n > 0 && h.Samples[n-1] > 0 {
 				if v.Latency == nil {
 					v.Latency = make(map[int]int)
 				}
-				v.Latency[m.Slot] = int(ms)
+				v.Latency[m.Slot] = h.Samples[n-1]
 			}
 		}
+		v.Health[m.Slot] = h
 	}
 	if a.networkError != "" {
 		v.Message = a.networkError
@@ -209,6 +226,7 @@ func (a *station) displaysChanged(ms []monitor, ready bool) {
 }
 func (a *station) stopLocked() {
 	a.armed = time.Time{}
+	a.scan = false
 	if a.active != nil {
 		a.active.cancel()
 	}
@@ -271,6 +289,7 @@ func (a *station) forget(slot int) error {
 		a.keyPeers = slices.DeleteFunc(a.keyPeers, func(other string) bool { return other == id })
 	}
 	delete(a.manual, id)
+	a.interruptions[slot] = 0
 	delete(a.devices, id)
 	a.rebuildLocked()
 	a.signal()

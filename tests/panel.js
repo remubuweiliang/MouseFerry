@@ -5,8 +5,10 @@ function(name) {
   const names=["Studio","Work PC","Air","ThinkPad","Living room","Studio Mini","Design","Note"]
   const docs=name.startsWith("docs-"), keyboard=name.startsWith("keyboard-")
   const permission=name.startsWith("permission-")
+  const health=name.startsWith("health-")||name.startsWith("chart-"), edge=name.startsWith("edge-"), active=name.startsWith("active-")
+  const manage=name.startsWith("manage-")
   const language=name.startsWith("language-"),help=name.startsWith("help-")
-  const count=keyboard?3:docs?3:permission||language||help?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
+  const count=keyboard||docs||health||manage?3:permission||language||help||edge||active?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
   const nodes=names.slice(0,count).map((label,i)=>({
     name:label,key_id:String(i+1).repeat(64),platform:i%2?"Windows":"macOS",slot:i+1,speed:i===1?95:100,ready:true,online:true
   }))
@@ -15,7 +17,7 @@ function(name) {
     speed:n.speed,place:{x:i%4*600,y:Math.floor(i/4)*338,w:600,h:338}
   }))
   if(count===2)tiles[1].place={x:600,y:48,w:515,h:290}
-  const locale=docs||permission||keyboard?name.slice(name.indexOf("-")+1):["eight","discover","compact","help-compact"].includes(name)?"en":["guest","pair","help-mac"].includes(name)?"zh-Hant":"zh-Hans"
+  const locale=docs||permission||keyboard||health||manage||edge||active?name.slice(name.indexOf("-")+1):["eight","discover","compact","help-compact"].includes(name)?"en":["guest","pair","help-mac"].includes(name)?"zh-Hant":"zh-Hans"
   if(docs) {
     tiles[1].place={x:600,y:40,w:530,h:298}
     tiles[1].monitor.mmWidth=530
@@ -39,6 +41,16 @@ function(name) {
     v.latency={2:7}
     v.keyboard={enabled:false,ready:false,mask:0,focus:0}
   }
+  if(health||manage||edge||active||docs){
+    v.latency={2:5}
+    v.health={2:{version:"0.5.0",samples:[3,4,6,3,7,6,6,3,2,5,4,3,8,4,6,5,3,4,13,7,6,4,3,7,5,3,4,6,4,5],interruptions:1}}
+    v.keyboard={enabled:true,ready:true,selected:manage?6:2,mask:2,focus:2}
+    v.can_undo=true
+    v.desk.rules={dwell:0,push:1,corner:8,reverse:false,full_edge:edge||active}
+    v.desk.full_edge_ready=edge||active
+    v.crossings={started:42,returned:42,received:8}
+    v.last_edge="edgeBack"
+  }
   if(name==="pair")Object.assign(v,{pairing:true,stage:"approve",ticket:"test-session",code:"00001111",candidate:"Desk",candidate_ip:"192.168.1.9",seconds:60})
   if(name==="discover")v.devices=[{name:"Desk <b>2</b>",platform:"macOS",ip:"192.168.1.10",id:"fake"}]
   if(permission){
@@ -52,6 +64,67 @@ function(name) {
   check(document.documentElement.lang===locale,"wrong language")
   check(all(".screen").length===count&&all(".device").length===count,"missing displays or roster")
   check(!$("main").hidden,"main hidden")
+  if(manage){
+    const actions=[],previous=post
+    post=raw=>actions.push(JSON.parse(raw))
+    $("keyboardManage").click()
+    const states=()=>all("#keyboardDevices .grant-state").map(el=>el.textContent)
+    check(chosenKeyPeers().length===2&&states().join()=== [t("keyboardMutual"),t("keyboardPending")].join(),"wrong approval state")
+    all("#keyboardDevices input")[0].click()
+    window.receive({...v,keyboard:{...v.keyboard,mask:6}})
+    check(states()[1]===t("keyboardMutual")&&chosenKeyPeers().length===1,"approval failed to refresh or reset pending edits")
+    $("confirmKeyboard").click()
+    check(!dialog.open&&actions[0]?.key_peers.join()===nodes[2].key_id,"changed the wrong keyboard peer")
+    window.receive(v)
+    $("keyboardManage").click()
+    window.receive({...v,keyboard:{enabled:false,mask:0,ready:false}})
+    check(!dialog.open&&actions.length===1,"tray stop failed to dismiss the old approval dialog")
+    window.receive(v)
+    $("keyboardManage").click()
+    post=previous
+  }
+  if(health){
+    $("connection").click()
+    check(dialog.open&&!$("healthDialog").hidden&&$("healthPeer").options.length===2,"missing direct links")
+    check($("rttNow").textContent==="5"&&$("rttPeak").textContent==="13"&&$("rttMedian").textContent==="4.5","wrong RTT summary")
+    check($("healthVersion").textContent.includes("0.5.0")&&$("edgeResult").textContent.includes(t("edgeBack")),"missing version or crossing outcome")
+    check($("rttPath").getAttribute("d")&&!$("rttPath").getAttribute("d").includes("NaN"),"missing RTT chart")
+    const choose=$("healthPeer")
+    choose.value="3"
+    choose.dispatchEvent(new Event("change"))
+    check($("rttNow").textContent==="—"&&!$("rttPath").getAttribute("d"),"stale connection metrics")
+    const missing={...v,health:{...v.health,3:{samples:[3,0,6,0],interruptions:0}}}
+    window.receive(missing)
+    check(choose.value==="3"&&$("rttNow").textContent==="—"&&$("rttMedian").textContent==="4.5","missing data treated as zero")
+    check(($("rttPath").getAttribute("d").match(/M/g)||[]).length===2,"graph should leave breaks")
+    choose.value="2"
+    window.receive(v)
+  }
+  if(edge||active){
+    const requests=[],previous=post
+    post=raw=>requests.push(JSON.parse(raw))
+    check(all(".seam").length===2,"missing full-edge preview")
+    check(!$("undo").disabled&&$("redo").disabled,"wrong history buttons")
+    $("undo").click()
+    check(requests[0]?.layout.step==="undo"&&requests[0].layout.revision===v.desk.revision,"missing undo request")
+    window.receive({...v,can_redo:true})
+    $("redo").click()
+    check(requests[1]?.layout.step==="redo","missing redo request")
+    window.receive({...v,remote:true})
+    check($("undo").disabled&&$("redo").disabled&&$("keyboardManage").disabled,"allowed editing on remote")
+    window.receive(v)
+    $("keyboardManage").click()
+    check(dialog.open&&chosenKeyPeers()[0]===nodes[1].key_id,"current selection not shown")
+    closeDialog()
+    $("prefs").click()
+    check($("fullEdge").checked&&!$("fullEdge").disabled,"preference not restored")
+    $("fullEdge").click()
+    $("saveRules").click()
+    check(!requests[2]?.layout.rules.full_edge&&requests[2].layout.rules.push===1,"full edge preference did not save")
+    post=previous
+    window.receive({...v,desk:{...v.desk,revision:casesRevision()}})
+    if(edge)$("prefs").click()
+  }
   if(keyboard){
     const actions=[],previous=post
     post=raw=>actions.push(JSON.parse(raw))
@@ -87,7 +160,7 @@ function(name) {
   }
   if(help){
     document.querySelector('[data-action="help"]').click()
-    check(dialog.open&&$("buildVersion")?.textContent==="0.4.0-test","installed version missing")
+    check(dialog.open&&$("buildVersion")?.textContent==="0.5.0-test","installed version missing")
     const totals=()=>$("crossings")?.textContent.match(/\d+/g)?.join(",")
     check(totals()==="0,0,0","missing zero crossing counts")
     window.receive({...v,crossings:{started:14,returned:13,received:2}})

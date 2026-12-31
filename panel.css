@@ -35,6 +35,8 @@ header { background:white; border-bottom:1px solid var(--line) }
 .pill.busy::before { background:#386cf4; box-shadow:0 0 0 3px #d4e1ff }
 .pill.paused { color:#8b520b; background:#fff3d9 }
 .pill.paused::before { background:#e5a130 }
+.pill::after { content:""; width:5px; height:5px; margin:-2px 1px 0 0; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); opacity:.78 }
+.pill:hover { box-shadow:inset 0 0 0 1px currentColor }
 .icon-btn { width:32px; height:32px; border-radius:9px; color:var(--muted) }
 .icon-btn:hover { color:var(--ink); background:var(--soft) }
 .bar .icon { width:21px; height:21px }
@@ -142,6 +144,9 @@ aside .card { padding:18px 20px }
 .device .meta { cursor:pointer; display:block; text-align:left }
 .device .meta:hover { color:inherit }
 .device .meta:disabled { cursor:default; opacity:1 }
+.device-name { display:flex; align-items:center; gap:6px; line-height:1.45 }
+.device .meta small { display:flex; align-items:baseline; flex-wrap:wrap; max-height:1.4em; line-height:1.4; overflow:hidden }
+.device .meta small span { white-space:pre }
 .index { height:32px; min-width:32px; display:grid; place-items:center; padding:0 6px; font-size:14px; font-weight:650; color:var(--accent,#305fe9); background:var(--tint,#e5edff); border-radius:9px; font-variant-numeric:tabular-nums }
 .device .icon-btn { width:25px; height:25px; font-size:16px; letter-spacing:1px }
 .device .light { width:8px; height:8px; border-radius:50%; background:#1db686; box-shadow:0 0 0 3px #1db68616; margin-right:3px; flex-shrink:0 }
@@ -162,6 +167,10 @@ aside .card { padding:18px 20px }
 #reset .icon,.tools .icon { width:15px; height:15px }
 .tools { display:flex; align-items:center; left:14px }
 .tools .icon-btn { width:30px; height:28px; border-radius:7px }
+#history { display:flex; align-items:center }
+#history::before { content:""; width:1px; height:15px; background:var(--line); margin:0 2px }
+#history button:disabled { opacity:.36 }
+#redo svg { transform:scaleX(-1) }
 .screen { display:flex; flex-direction:column; position:absolute; gap:4px; align-items:center; justify-content:center; touch-action:none; border:3px solid #243453; border-radius:10px; min-width:0; padding:5px; color:white; cursor:grab; background:linear-gradient(140deg,var(--sky),var(--deep)); overflow:hidden; box-shadow:0 10px 17px -9px #13285466; text-shadow:0 1px 4px #12254a2b }
 .screen::before,.screen::after { content:""; position:absolute; pointer-events:none; border-radius:50% }
 .screen::before { width:128%; height:116%; background:linear-gradient(180deg,#ffffff40,transparent 65%); top:47%; left:8%; transform:rotate(-18deg) }
@@ -214,8 +223,11 @@ aside .card { padding:18px 20px }
 @media(max-width:875px){.wrap{padding-inline:18px}.bar-actions{gap:8px}.workspace{gap:13px;grid-template-columns:minmax(0,1.65fr) minmax(255px,1fr)} .inspector,aside .card{padding:14px 15px}.field{gap:7px}.field>span{min-width:82px}.title p{font-size:12.5px} #aligners button{width:25px}.auto{font-size:11px;padding:4px 6px}}
 @media(max-width:719px){.workspace{grid-template-columns:1fr}.bar{height:auto;min-height:55px;flex-wrap:wrap;gap:6px;padding-block:8px}.brand{font-size:17px;gap:6px}.bar-actions{gap:5px}.bar-actions .compact span,.language .chevron,.title .secondary span{display:none}#languageName{display:none}#language{width:32px;padding:0}#mark,#mark>svg{height:29px;width:29px}.wrap{padding-inline:13px}h1{font-size:21px}.title{margin:13px 0}footer{flex-direction:column;gap:9px}.settings{row-gap:10px}.field{font-size:12px}#tuning .field>span{min-width:82px}.field>span{min-width:72px}#anchor{padding:0}#aligners{gap:2px}#aligners button{width:24px}dialog{padding:23px 19px}}
 
-.keyboard-setting { font-weight:620; font-size:14px; cursor:pointer }
-.keyboard-setting>span { flex:1; line-height:1.28 }
+.keyboard-setting { font-weight:620; font-size:14px }
+.keyboard-setting>label { flex:1; line-height:1.28; cursor:pointer }
+#keyboardManage { width:23px; height:22px; flex-shrink:0 }
+#keyboardManage .icon { width:16px; height:16px }
+.device .keyboard-badge { color:#117e60; width:16px; height:16px }
 #keyboardToggle { flex-shrink:0 }
 #keyboardToggle:disabled { opacity:.6; cursor:default }
 #keyboardHint.active { color:#116c54; font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -225,6 +237,45 @@ aside .card { padding:18px 20px }
 #keyboardDevices input { width:16px; height:16px; margin:0; accent-color:var(--blue) }
 #keyboardDevices strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #keyboardDevices small { font-size:11px; font-variant-numeric:tabular-nums }
+#keyboardDevices .grant-state { display:block; margin-top:2px; font-weight:500 }
+#keyboardDevices .grant-state.mutual { color:#12765c }
+#edgeMode { background:#f3f7ff; border:1px solid #dce7ff; border-radius:12px; padding:12px 14px }
+#edgeMode .field { font-weight:600 }
+#edgeMode p { margin-top:4px; font-size:12.5px; color:#566986 }
+#fullEdge { flex-shrink:0 }
+#fullEdge:disabled { opacity:.55; cursor:default }
+dialog:has(#healthDialog:not([hidden])) { max-width:min(520px,92vw); padding-block:23px }
+#healthDialog .link-picker { display:flex; align-items:center; gap:10px; margin:3px 0 12px }
+#healthNumber { min-width:28px; height:28px; border-radius:8px; font-size:13px }
+#healthPeer { background:#fff; color:var(--ink); border:1px solid #dfe5ef; border-radius:8px; padding:0 7px; height:32px; font-weight:580; min-width:0; max-width:63%; flex:1; font-size:13px }
+#healthVersion { color:#5b6d89; font-size:12px; margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:48% }
+.measurements { padding:14px 17px 12px; background:linear-gradient(180deg,#f6f9ff,#f1f6ff); border:1px solid #e0e9fc; border-radius:14px }
+.metrics { display:grid; grid-template-columns:1fr 1fr 1fr; margin:0; font-size:12px; color:#586b88; font-variant-numeric:tabular-nums }
+.metrics div+div { padding-left:18px; border-left:1px solid #dbe4f4 }
+.metrics dd { margin:1px 0 0; font-size:11px }
+.metrics strong { font-size:24px; font-weight:650; letter-spacing:-.7px; line-height:1.3; color:var(--ink) }
+.metrics div:first-child strong { color:#2d5ed9 }
+.plot { height:76px; margin:9px 0 4px; position:relative }
+#rttChart { width:100%; height:100% }
+#chartEmpty { display:grid; place-items:center; position:absolute; inset:0; background:#f5f8fecc; text-align:center; font-size:13px; color:#566783 }
+.chart-caption { display:flex; align-items:baseline; justify-content:space-between; gap:6px; color:#5b6b83; font-size:11.5px }
+#healthTip,#edgeResult { margin-top:9px; font-size:12.5px; color:#596982; line-height:1.55 }
+.edge-report { border-top:1px solid var(--line); padding-top:13px; margin-top:15px }
+#crossSummary { display:block; font-size:13px; margin-top:6px; font-variant-numeric:tabular-nums }
+#edgeResult { margin-top:5px }
+@media (max-width:500px) {
+ .measurements { padding:12px }
+ .metrics div+div { padding-left:12px }
+ .metrics strong { font-size:21px }
+ .chart-caption { flex-wrap:wrap }
+ .keyboard-setting { gap:6px }
+}
+@media (max-height:600px) {
+ dialog:has(#tuning:not([hidden])) { padding-block:20px }
+ #tuning { row-gap:9px }
+ #tuning .full { margin-top:4px }
+ .plot { height:60px }
+}
 #keyboardDialog .key-notice { margin-top:12px; color:#85510b; padding:11px 13px; background:#fff7e7; border-radius:10px; font-size:12.5px }
 .crowded .security { padding-block:12px }
 @media(min-width:720px) and (max-height:680px) {
@@ -255,4 +306,7 @@ aside .card { padding:18px 20px }
  #screenHint { margin-top:9px }
  .device {padding-block:7px}
  .crowded .device {padding-block:2px}
+}
+@media(prefers-reduced-motion:reduce) {
+ *, *::before, *::after { transition:none!important; animation:none!important }
 }

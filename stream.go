@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -14,7 +13,7 @@ type wire struct {
 	net.Conn
 	in    *bufio.Reader
 	alive chan packet
-	rtt   *atomic.Int64
+	rtt   *roundTrips
 }
 
 func newWire(c net.Conn) *wire { return &wire{Conn: c, in: bufio.NewReaderSize(c, 65536)} }
@@ -154,7 +153,7 @@ func (w *wire) transmit(out *packetQueue, stop <-chan struct{}, timeout time.Dur
 			// 复用心跳。只用本地单调时钟测量往返时间，旧版忽略序号。
 			if w.rtt != nil && pulse%4 == 0 {
 				if awaiting != 0 {
-					w.rtt.Store(0)
+					w.rtt.add(0)
 				}
 				awaiting = pulse + 1
 				measured = time.Now()
@@ -166,7 +165,7 @@ func (w *wire) transmit(out *packetQueue, stop <-chan struct{}, timeout time.Dur
 			}
 		case p := <-w.alive:
 			if p.Echo != 0 && p.Echo == awaiting {
-				w.rtt.Store(max(1, time.Since(measured).Round(time.Millisecond).Milliseconds()))
+				w.rtt.add(int(max(1, time.Since(measured).Round(time.Millisecond).Milliseconds())))
 				awaiting = 0
 			}
 			if p.Seq != 0 {

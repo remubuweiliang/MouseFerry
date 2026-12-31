@@ -90,6 +90,7 @@ func (a *station) finish(l *link, err error) {
 	if l.online {
 		if failed {
 			a.message = "linkLost"
+			a.interruptions[l.slot]++
 		}
 		a.rebuildLocked()
 	}
@@ -119,7 +120,11 @@ func (a *station) runSession(c *tls.Conn, l *link, id string) error {
 	a.mu.Lock()
 	local, ready := a.monitors, a.ready
 	a.mu.Unlock()
-	hello := packet{Type: "hello", Keys: a.keyDst.send != nil && l.protocol == controlProtocol, Name: a.name, Displays: local, Ready: ready, Platform: a.platform}
+	hello := packet{Type: "hello", Name: a.name, Displays: local, Ready: ready, Platform: a.platform}
+	if l.protocol == controlProtocol {
+		hello.Keys, hello.FullEdge = a.keyDst.send != nil, true
+		hello.Version = buildVersion
+	}
 	// TLS 1.3 客户端握手返回时，对端可能还在验证客户端身份。先等接收端确认。
 	if l.incoming {
 		if err := w.write(hello); err != nil {
@@ -247,6 +252,8 @@ func (a *station) share(l *link, w *wire, peer device, hello packet) error {
 		}
 	}
 	l.ready, l.monitors, l.keys = hello.Ready, hello.Displays, hello.Keys
+	l.fullEdge = hello.FullEdge
+	l.version = peerVersion(hello.Version)
 	if !a.Guest {
 		l.online = true
 		a.rebuildLocked()
