@@ -100,7 +100,14 @@ func macDisplays() []monitor {
 }
 
 //export mfEnvironment
-func mfEnvironment(available C.int) { mac.displaysChanged(macDisplays(), available != 0) }
+func mfEnvironment(available C.int) {
+	mac.displaysChanged(macDisplays(), available != 0)
+	// 桌面切换时系统可能暂时拒绝指针操作。与跨屏共用同一把锁，只重试未成功的操作。
+	c := &mac.capture
+	c.mu.Lock()
+	C.mf_sync_cursor(flag(c.p != nil && c.p.remote))
+	c.mu.Unlock()
+}
 
 //export mfNeedsTap
 func mfNeedsTap() C.int {

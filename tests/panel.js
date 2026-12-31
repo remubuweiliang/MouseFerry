@@ -1,10 +1,12 @@
 function(name) {
   const check=(condition,reason)=>{if(!condition)throw new Error(reason)}
   if(dialog.open)closeDialog(false)
+  if(!$("languageMenu").hidden)document.body.dispatchEvent(new Event("pointerdown",{bubbles:true}))
   const names=["Studio","Work PC","Air","ThinkPad","Living room","Studio Mini","Design","Note"]
   const docs=name.startsWith("docs-")
   const permission=name.startsWith("permission-")
-  const count=docs?3:permission?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
+  const language=name.startsWith("language-")
+  const count=docs?3:permission||language?2:{start:1,pair:1,group:2,eight:8,guest:3,discover:2,rules:2,compact:3}[name]
   const nodes=names.slice(0,count).map((label,i)=>({
     name:label,platform:i%2?"Windows":"macOS",slot:i+1,speed:i===1?95:100,ready:true,online:true
   }))
@@ -27,6 +29,12 @@ function(name) {
     desk:{tiles,nodes,revision:casesRevision(),rules:{dwell:50,push:8,corner:16,reverse:false}}}
   function casesRevision(){return (current?.desk?.revision||0)+1}
   v.peers=(guest?nodes.slice(0,1):nodes.slice(1)).map(n=>({device:{...n,ip:"192.168.1."+(n.slot+4)},slot:n.slot,speed:100}))
+  if(language&&name!=="language-mac"){
+    nodes[0].platform=v.platform="Windows"
+    nodes[1].platform="macOS"
+    nodes[1].name=v.peers[0].device.name="Mac mini"
+    v.peers[0].device.platform="macOS"
+  }
   if(name==="pair")Object.assign(v,{pairing:true,stage:"approve",ticket:"test-session",code:"00001111",candidate:"Desk",candidate_ip:"192.168.1.9",seconds:60})
   if(name==="discover")v.devices=[{name:"Desk <b>2</b>",platform:"macOS",ip:"192.168.1.10",id:"fake"}]
   if(permission){
@@ -40,6 +48,41 @@ function(name) {
   check(document.documentElement.lang===locale,"wrong language")
   check(all(".screen").length===count&&all(".device").length===count,"missing displays or roster")
   check(!$("main").hidden,"main hidden")
+  if(language){
+    const trigger=$("language"), menu=$("languageMenu")
+    check(menu&&menu.hidden,"language menu not initially closed")
+    const items=all("#languageMenu [role=menuitemradio]")
+    const key=(el,key)=>el.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}))
+    const previous=post, requests=[]
+    post=raw=>requests.push(JSON.parse(raw))
+    trigger.click()
+    check(!menu.hidden&&items.length===4&&items[0].getAttribute("aria-checked")==="true","missing system choice")
+    key(items[0],"End")
+    check(document.activeElement===items[3],"menu keyboard navigation")
+    key(items[3],"Escape")
+    check(menu.hidden&&document.activeElement===trigger&&requests.length===0,"escape did not cancel")
+    trigger.click()
+    key(items[0],"Tab")
+    check(menu.hidden&&document.activeElement===trigger&&requests.length===0,"tab did not dismiss the menu")
+    key(trigger,"ArrowDown")
+    const choice=items.find(i=>i.value==="zh-Hant")
+    choice.click()
+    check(menu.hidden&&requests.length===1&&requests[0].op==="language"&&requests[0].language==="zh-Hant","language not submitted")
+    window.receive({...v,language:"zh-Hant",locale:"zh-Hant"})
+    trigger.click()
+    check(choice.getAttribute("aria-checked")==="true"&&trigger.textContent.includes(languages["zh-Hant"].languageName),"selection missing")
+    document.body.dispatchEvent(new Event("pointerdown",{bubbles:true}))
+    check(menu.hidden,"outside click did not dismiss")
+    trigger.click()
+    items[0].click()
+    check(requests[1]?.language==="","system default not submitted")
+    window.receive(v)
+    trigger.click()
+    const bounds=menu.getBoundingClientRect()
+    check(bounds.left>=0&&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight,"menu clipped")
+    check($("connection").textContent===t("connected"),"switch changed connection")
+    post=previous
+  }
   if(name==="start")check(!$("invite").hidden&&!$("arm").hidden,"pairing roles missing")
   if(name==="pair")check(dialog.open&&!$("approve").hidden&&$("digits").textContent==="0000 1111"&&!$("consent").hidden,"approval")
   if(name==="group"){

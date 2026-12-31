@@ -4,7 +4,7 @@
 
 Use one mouse across **2 to 8 Macs or Windows PCs** on the same local network. Push through a screen edge to click, scroll and drag on a neighboring computer. You can start with the mouse on any computer in the group.
 
-**v0.3.1 preview** · [Downloads and checksums](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.1) · [MIT license](LICENSE)
+**v0.3.2 preview** · [Downloads and checksums](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.2) · [MIT license](LICENSE)
 
 ![Example group with a host on the left, a Windows PC to its right and another Mac above](docs/layout-en.png)
 
@@ -12,12 +12,12 @@ Use one mouse across **2 to 8 Macs or Windows PCs** on the same local network. P
 
 | System | Installer | Instructions |
 | --- | --- | --- |
-| macOS 13 or later, Apple silicon or Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/MouseFerry-macOS.dmg) | Open the image, drag MouseFerry to Applications and launch it there. Allow MouseFerry under System Settings → Privacy & Security → Accessibility. Allow Local Network access when prompted. |
-| Windows 10/11, x64 or ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/MouseFerry-Windows-Setup.exe) | The installer selects the architecture and installs for your account. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if prompted. Allow firewall access only on trusted private networks. |
+| macOS 13 or later, Apple silicon or Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/MouseFerry-macOS.dmg) | Open the image, drag MouseFerry to Applications and launch it there. Allow MouseFerry under System Settings → Privacy & Security → Accessibility. Allow Local Network access when prompted. |
+| Windows 10/11, x64 or ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/MouseFerry-Windows-Setup.exe) | The installer selects the architecture and installs for your account. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if prompted. Allow firewall access only on trusted private networks. |
 
-The Mac app has an ad hoc signature and has not been notarized by Apple. The Windows installer has no Authenticode publisher signature. Check the download source and [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/SHA256SUMS.txt). If device policy blocks installation, keep protections enabled and consider [building from source](#build-and-test). Installation adds no services, startup items or firewall rules.
+The Mac app has an ad hoc signature and has not been notarized by Apple. The Windows installer has no Authenticode publisher signature. Check the download source and [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/SHA256SUMS.txt). If device policy blocks installation, keep protections enabled and consider [building from source](#build-and-test). Installation adds no services, startup items or firewall rules.
 
-**Upgrading from v0.3.0 to v0.3.1** preserves pairings and display layouts. If the pointer flashes back at the edge when you move from a Mac, update the Mac that controls the mouse. Windows members can stay on v0.3.0.
+**Upgrading from v0.3.0 or v0.3.1** keeps pairings, layouts and mouse settings. Quit the old app on both computers and install v0.3.2 to get the new edge and motion handling in both directions. Quit from the system tray on Windows or use ⌘Q on Mac.
 
 **Upgrading from 0.1 or 0.2 requires pairing again.** Quit the old app everywhere and update all computers first. MouseFerry preserves local identity, language, pause state and scroll direction. One-way permissions do not grant group control. Set up the new display layout after pairing. Versions 0.1 and 0.2 cannot connect to 0.3.x.
 
@@ -53,7 +53,7 @@ MouseFerry converts movement using desktop units per millimeter and retains frac
 
 | Situation | What happens |
 | --- | --- |
-| Reaching an edge | Push a little farther to cross. Continue through another edge to the next computer or retrace your path to return. |
+| Reaching an edge | The first outward movement at the edge counts toward the push distance. New groups cross on first contact. If an upgrade still requires an extra push, open **Mouse settings** on the host, set **Edge delay** to **0 ms** and **Push distance** to **1**, then save. Corner protection still applies. |
 | Mouse actions | Movement, double-clicks, left, right, middle, two side buttons, horizontal and vertical scrolling and dragging within a display are supported. Holding a button prevents switching computers. |
 | Two mice in use | A group forwards one mouse at a time. Local input has priority. Move or click the target’s own mouse to take back control. A local drag blocks a new remote turn. |
 | Emergency pause | Press **Ctrl + Option + M** on Mac or **Ctrl + Alt + M** on Windows. You can also pause from the menu bar or system tray. Pausing the host disconnects the group. |
@@ -66,6 +66,7 @@ Closing the window leaves the menu bar or tray app running. MouseFerry shares mo
 
 - Confirm pairing is open and versions are compatible. Computers must share a reachable private or link-local IPv4 subnet. Guest Wi-Fi isolation, VPNs and firewalls can interfere. Enter an IP manually when broadcast discovery is blocked. If a paired member moves, use its menu on the host to reconnect to its new address.
 - If a device appears but input fails, check pause state, Mac Accessibility access and display alignment. A gray status on the host means offline or not ready.
+- If the pointer pauses and then catches up, the receiver combines consecutive queued movements while keeping button presses, releases and scrolling in order. The host retries once immediately after an unexpected disconnect. If pauses persist, try Ethernet on one computer or move both closer to the same access point. The app cannot eliminate delays from wireless interference or retransmissions.
 - **Accessibility is on but the Mac still reports missing permission**. After an update, macOS may still have an entry for a previous build. Quit MouseFerry with ⌘Q. In System Settings → Privacy & Security → [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac), select MouseFerry and click “−” to remove the old entry. Click “+”, add `/Applications/MouseFerry.app`, enable it, then reopen the app. Remove only the permission entry. Keep the app and its pairings.
 - Discovery uses UDP `49837`. Sessions use TCP `49836`. Ordinary discovery returns a name, system and public identity only while pairing is open. Each short code comes from a TLS 1.3 session. On reconnect both ends check the saved public keys. IPs, names and broadcasts only help find computers.
 - Identity and preferences live under `~/Library/Application Support/MouseFerry` on Mac and `%LOCALAPPDATA%\MouseFerry` on Windows. Keep `identity` private. Windows uses current-user DPAPI. Mac uses a user-private file. No cloud account or public relay is required.

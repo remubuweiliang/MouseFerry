@@ -144,7 +144,7 @@ func TestLanguageChangePreservesPairingPrompt(t *testing.T) {
 
 func TestPanelEmbedsTranslations(t *testing.T) {
 	page := panelHTML()
-	if !strings.Contains(page, `<select id="language"`) {
+	if !strings.Contains(page, `aria-controls="languageMenu"`) {
 		t.Fatal("missing language selector")
 	}
 	for lang, dict := range catalogs {

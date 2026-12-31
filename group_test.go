@@ -41,7 +41,7 @@ func addComputer(t *testing.T, a, b *station) <-chan struct{} {
 func pushRight(t *testing.T, a *station) {
 	t.Helper()
 	e := input{x: 1919, y: 540, dx: 10}
-	if a.capture.event(e) || !a.capture.event(e) {
+	if !a.capture.event(e) {
 		t.Fatal("right edge not shared", a.view().Desk)
 	}
 }
@@ -110,7 +110,7 @@ func TestAnyPlatformCanControlTheOtherOverTLS(t *testing.T) {
 				a.capture.event(input{dx: -24})
 				until(t, "returned to A", func() bool { return !a.view().Remote && !b.view().Remote })
 				e := input{x: 0, y: 300, dx: -20}
-				if b.capture.event(e) || !b.capture.event(e) {
+				if !b.capture.event(e) {
 					t.Fatal("member cannot control manager")
 				}
 				b.capture.event(input{button: 1, down: true})

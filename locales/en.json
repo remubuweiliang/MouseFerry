@@ -156,7 +156,7 @@
   "monitorSize": "Display size",
   "sizeHint": "Match physical sizes first. 100% uses automatic speed. Fine tuning affects all displays on this computer.",
   "guestHint": "Adjust position, size, speed and edge settings on the host.",
-  "guardHint": "Applies to the whole group. To leave the computer with the mouse, push past its edge.",
+  "guardHint": "Group-wide settings. Set Edge delay to 0 ms and Push distance to 1 to cross on first contact. Raise either value to avoid accidental crossings.",
   "dwell": "Edge delay",
   "push": "Push distance",
   "corner": "Corner guard",

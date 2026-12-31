@@ -20,10 +20,7 @@ func exampleBoard() board {
 }
 func cross(t *testing.T, p *pointer, hit input, now time.Time) action {
 	t.Helper()
-	if p.handle(hit, now).eat {
-		t.Fatal("first contact intercepted")
-	}
-	a := p.handle(hit, now.Add(10*time.Millisecond))
+	a := p.handle(hit, now)
 	if !a.enter || !a.eat {
 		t.Fatalf("no entry: %+v", a)
 	}

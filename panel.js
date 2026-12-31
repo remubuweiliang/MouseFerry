@@ -11,17 +11,58 @@ let lastResponse = ""
 let labels = languages.en
 const t = (key, seconds) => (labels[key] ?? languages.en[key]).replace("{seconds}", String(seconds ?? 0))
 
-for (const [code, dict] of Object.entries(languages)) {
-  const option = new Option(dict.languageName, code)
-  option.lang = code
-  $("language").add(option)
+const languageButton=$("language"), languageMenu=$("languageMenu")
+for(const [code, dict] of Object.entries(languages)){
+  const item=document.createElement("button")
+  item.setAttribute("role","menuitemradio")
+  item.tabIndex=-1
+  item.lang=item.value=code
+  item.textContent=dict.languageName
+  languageMenu.append(item)
 }
-$("language").onchange = e => send("language", {language: e.target.value})
+const languageItems=Array.from(languageMenu.children)
+function toggleLanguage(open, focus=false){
+  languageMenu.hidden=!open
+  languageButton.setAttribute("aria-expanded", String(open))
+  if(open)languageItems.find(b=>b.getAttribute("aria-checked")==="true")?.focus()
+  else if(focus)languageButton.focus()
+}
+languageButton.onclick=()=>toggleLanguage(languageMenu.hidden)
+languageButton.onkeydown=e=>{
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault()
+    toggleLanguage(true)
+  }
+}
+languageMenu.onclick=e=>{
+  const item=e.target.closest("button")
+  if(!item)return
+  toggleLanguage(false,true)
+  send("language",{language:item.value})
+}
+languageMenu.onkeydown=e=>{
+  if(e.key==="Tab")return toggleLanguage(false,true)
+  const i=languageItems.indexOf(document.activeElement), n=languageItems.length
+  const next={ArrowDown:(i+1)%n,ArrowUp:(i+n-1)%n,Home:0,End:n-1}[e.key]
+  if(e.key==="Escape")toggleLanguage(false,true)
+  else if(next!==undefined)languageItems[next].focus()
+  else return
+  e.preventDefault()
+}
+function dismissLanguage(e){
+  if(!languageMenu.hidden&&!languageButton.parentElement.contains(e.target))toggleLanguage(false)
+}
+document.addEventListener("pointerdown",dismissLanguage)
+document.addEventListener("focusin",dismissLanguage)
+window.addEventListener("blur",()=>toggleLanguage(false))
 
 function renderLanguage(v) {
-  $("language").value = v.language || ""
-  if (current?.locale === v.locale) return
+  if (current?.locale === v.locale && current?.language === v.language) return
   labels = languages[v.locale] || languages.en
+  const name=languages[v.language]?.languageName || t("system")
+  text("languageName",name)
+  languageButton.setAttribute("aria-label",t("language")+" · "+name)
+  for(const item of languageItems)item.setAttribute("aria-checked",String(item.value===(v.language||"")))
   document.documentElement.lang = v.locale
   all("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n) })
   for (const [key, attr] of [["label","aria-label"],["tip","title"],["placeholder","placeholder"]]) {
@@ -47,6 +88,7 @@ function toast(value) {
 }
 
 function setModal(type,title) {
+  toggleLanguage(false)
   text("dialogTitle",title)
   if(modal===type&&dialog.open)return
   modal=type

@@ -98,7 +98,7 @@ func TestEdgeOvershootStillFindsLastVisiblePixel(t *testing.T) {
 	p := newPointer(exampleBoard(), 1)
 	now := time.Now()
 	hit := input{x: 2568, y: 720, dx: 12}
-	if p.handle(hit, now).eat || !p.handle(hit, now.Add(8*time.Millisecond)).enter {
+	if !p.handle(hit, now).enter {
 		t.Fatal("Windows proposed position outside desktop skipped the seam")
 	}
 }

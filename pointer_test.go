@@ -46,9 +46,6 @@ func TestFourSeamsMapToFacingEdgeAndBack(t *testing.T) {
 		t.Run(tc.side, func(t *testing.T) {
 			p := pairPointer(tc.side, 0, 100, 100, false, size{1001, 801}, size{2001, 1601})
 			now := time.Now()
-			if p.handle(tc.hit, now).eat {
-				t.Fatal("first edge contact stole a local event")
-			}
 			a := p.handle(tc.hit, now)
 			if !a.eat || !a.enter || a.warp != (point{500, 400}) || a.frame.Type != "enter" || a.frame.X != tc.target.x || a.frame.Y != tc.target.y {
 				t.Fatalf("wrong entry %+v", a)
@@ -75,7 +72,6 @@ func TestOffsetAllowsOnlySharedPart(t *testing.T) {
 		}
 	}
 	hit.y = 600
-	p.handle(hit, now)
 	if a := p.handle(hit, now); !a.enter || a.frame.Y != 200 {
 		t.Fatalf("middle %+v", a)
 	}
@@ -95,7 +91,6 @@ func TestUnsharedReturnEdgeAndLocalDrag(t *testing.T) {
 		}
 	}
 	hit.held = false
-	p.handle(hit, now)
 	if a := p.handle(hit, now); !a.enter || a.frame.Y != 600 {
 		t.Fatalf("entry %+v", a)
 	}
@@ -111,8 +106,9 @@ func TestDragClickScrollAndFractionalMotion(t *testing.T) {
 	p := pairPointer("right", 0, 100, 50, true, size{901, 801}, size{901, 801})
 	now := time.Now()
 	hit := input{x: 900, y: 100, dx: 12}
-	p.handle(hit, now)
-	p.handle(hit, now)
+	if !p.handle(hit, now).enter {
+		t.Fatal("first motion did not cross")
+	}
 	for range 10 {
 		p.handle(input{dx: 1}, now)
 	}
@@ -150,5 +146,86 @@ func TestLayoutValidity(t *testing.T) {
 	d.Tiles[1].Place.Y = 800
 	if d.reachable() {
 		t.Fatal("diagonally isolated screen accepted")
+	}
+}
+
+func TestFirstEdgeMotionCountsAndSlowPushIsPreserved(t *testing.T) {
+	d := exampleBoard()
+	d.Rules = rules{Push: 4, Corner: 8}
+	now := time.Now()
+	for _, tt := range []struct {
+		slot     int
+		x, y, dx int
+	}{{1, 2559, 640, 7}, {2, 0, 420, -7}} {
+		p := newPointer(d, tt.slot)
+		e := input{x: tt.x, y: tt.y, dx: tt.dx}
+		if a := p.handle(e, now); !a.enter || !a.eat {
+			t.Errorf("slot %d ignored a full outward push on first contact", tt.slot)
+		}
+	}
+	p := newPointer(d, 1)
+	e := input{x: 2559, y: 640, dx: 2}
+	if p.handle(e, now).eat || !p.handle(e, now.Add(8*time.Millisecond)).enter {
+		t.Fatal("slow movement must accumulate from the first contact")
+	}
+}
+
+func TestCrossingAfterGenuineLocalMovementHasNoDeadTime(t *testing.T) {
+	now := time.Now()
+	p := newPointer(exampleBoard(), 1)
+	hit := input{x: 2559, y: 600, dx: 12}
+	if !p.handle(hit, now).enter {
+		t.Fatal("did not enter")
+	}
+	if !p.handle(input{dx: -90}, now.Add(10*time.Millisecond)).leave {
+		t.Fatal("did not return locally")
+	}
+	if p.handle(hit, now.Add(11*time.Millisecond)).eat {
+		t.Fatal("replayed edge motion bounced")
+	}
+	if p.handle(input{x: 2510, y: 600, dx: -39}, now.Add(20*time.Millisecond)).eat {
+		t.Fatal("captured motion inside local display")
+	}
+	if !p.handle(hit, now.Add(65*time.Millisecond)).enter {
+		t.Fatal("new approach blocked by previous handoff")
+	}
+}
+
+func TestSeamlessWindowsSinglePixelAtClippedEdge(t *testing.T) {
+	var s winSource
+	d := exampleBoard()
+	p := newPointer(d, 2)
+	e, ok := s.decode(0x0200, point{0, 600}, point{1, 600}, 0, 0)
+	if !ok || !p.handle(e, time.Now()).enter {
+		t.Fatal("a clipped one-pixel motion got stuck on the Windows edge")
+	}
+}
+
+func TestReverseMotionInsideLeftDisplayKeepsMacHidden(t *testing.T) {
+	d := exampleBoard()
+	d.Tiles[1] = fixtureTile(2, -345, 45, fixtureMonitor("pc", 0, 0, 1920, 1080, 345, 194))
+	out := make(chan packet, 1)
+	var visibility []bool
+	c := capture{cursor: func(hide bool, _ point) { visibility = append(visibility, hide) }}
+	c.arm(newPointer(d, 1), out, func() { t.Fatal("unexpected disconnect") })
+	event := func(e input) packet {
+		t.Helper()
+		if !c.event(e) {
+			t.Fatal("event leaked to source desktop", e)
+		}
+		return <-out
+	}
+	if p := event(input{x: 0, y: 600, dx: -10}); p.Type != "enter" || p.X != 1913 {
+		t.Fatal("entry on the wrong edge", p)
+	}
+	inside := event(input{dx: -400})
+	for _, e := range []input{{dx: 3}, {dx: 100}, {button: 1, down: true}, {button: 1}, {wheelY: 120}, {dx: 295}} {
+		p := event(e)
+		if p.Type != "pointer" || p.X <= inside.X || p.X >= 1919 || len(visibility) != 1 || !visibility[0] || !c.remote() {
+			t.Fatalf("early return while still on the PC: %+v, cursor changes %v", p, visibility)
+		}
+	}
+	if p := event(input{dx: 10}); p.Type != "leave" || p.X != 1919 || c.remote() || len(visibility) != 2 || visibility[1] {
+		t.Fatalf("failed to return at the right edge: %+v, cursor changes %v", p, visibility)
 	}
 }

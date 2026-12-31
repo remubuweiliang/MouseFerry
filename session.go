@@ -93,7 +93,8 @@ func (a *station) finish(l *link, err error) {
 		}
 		a.rebuildLocked()
 	}
-	if a.manual[l.expected] != "" {
+	// 在线连接意外断开时让管理机马上重试一次，拨号失败仍等下一轮扫描。
+	if a.manual[l.expected] != "" || l.online && failed && !a.Guest {
 		a.signal()
 	}
 }

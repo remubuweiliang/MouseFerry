@@ -103,7 +103,7 @@ type rules struct {
 	Reverse bool `json:"reverse"`
 }
 
-func defaultRules() rules { return rules{Push: 4, Corner: 8} }
+func defaultRules() rules { return rules{Push: 1, Corner: 8} }
 func (r rules) valid() bool {
 	return r.Dwell >= 0 && r.Dwell <= 1000 && r.Push >= 1 && r.Push <= 80 && r.Corner >= 0 && r.Corner <= 120
 }

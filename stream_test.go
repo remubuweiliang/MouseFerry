@@ -216,3 +216,58 @@ func TestNoDuplicateClicksWhenMovesCoalesce(t *testing.T) {
 	}
 	<-sent
 }
+
+// 模拟 Wi-Fi 恢复后到达的一批移动。使用心跳作屏障，确保最后一个事件已经被接收。
+func TestStreamSkipsStaleMotionWithoutMovingClicks(t *testing.T) {
+	left, right := net.Pipe()
+	a, b := newWire(left), newWire(right)
+	defer a.Close()
+	defer b.Close()
+	resume := make(chan struct{})
+	result := make(chan error, 1)
+	var events []string
+	go func() {
+		result <- b.stream(nil, func(p packet) error {
+			switch p.Type {
+			case "enter":
+				<-resume
+			case "leave":
+				return io.EOF
+			default:
+				events = append(events, fmt.Sprintf("%d:%d:%d", p.X, p.Buttons, p.WheelY))
+			}
+			return nil
+		}, 2*time.Second)
+	}()
+	send := func(p packet) {
+		t.Helper()
+		if err := a.write(p); err != nil {
+			close(resume)
+			<-result
+			t.Fatal("receiver stopped reading during stall", err)
+		}
+	}
+	a.SetWriteDeadline(time.Now().Add(time.Second))
+	send(packet{Type: "enter"})
+	for x := 1; x <= 40; x++ {
+		send(packet{Type: "pointer", X: x})
+	}
+	send(packet{Type: "pointer", X: 41, Buttons: 1})
+	for x := 42; x <= 48; x++ {
+		send(packet{Type: "pointer", X: x, Buttons: 1})
+	}
+	send(packet{Type: "pointer", X: 49})
+	send(packet{Type: "pointer", X: 50})
+	send(packet{Type: "pointer", X: 51, WheelY: 120})
+	send(packet{Type: "pointer", X: 52, Seq: 1})
+	send(packet{Type: "pointer", X: 53, Seq: 2})
+	send(packet{Type: "leave"})
+	send(packet{Type: "alive"})
+	close(resume)
+	if err := <-result; err != io.EOF {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(events) != "[40:0:0 41:1:0 48:1:0 49:0:0 50:0:0 51:0:120 52:0:0 53:0:0]" {
+		t.Fatalf("stale movement or changed click sequence %v", events)
+	}
+}

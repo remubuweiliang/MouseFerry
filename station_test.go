@@ -170,7 +170,7 @@ func TestRealTLSMouseSessionAndNetworkFailure(t *testing.T) {
 	done, wire := startLink(t, a, b)
 	until(t, "ready", func() bool { return a.view().Online && b.view().Online })
 	push := input{x: 1200, y: 400, dx: 8}
-	if a.capture.event(push) || !a.capture.event(push) {
+	if !a.capture.event(push) {
 		t.Fatal("cannot cross")
 	}
 	if !a.capture.event(input{button: 1, down: true}) {
@@ -206,6 +206,41 @@ func TestRealTLSMouseSessionAndNetworkFailure(t *testing.T) {
 	}
 }
 
+func TestImmediateReconnectOnlyAfterUnexpectedLoss(t *testing.T) {
+	a, b := stations(t)
+	pairStations(t, a, b)
+	done, wire := startLink(t, a, b)
+	until(t, "ready", func() bool { return a.view().Online && b.view().Online })
+	for _, s := range []*station{a, b} {
+		select {
+		case <-s.wake:
+		default:
+		}
+	}
+	wire.Close()
+	finished(t, done)
+	select {
+	case <-a.wake:
+	default:
+		t.Fatal("manager is waiting for the next periodic scan after a broken connection")
+	}
+	select {
+	case <-b.wake:
+		t.Fatal("member should not initiate reconnects")
+	default:
+	}
+	l, err := a.reserve("192.168.1.11", b.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.finish(l, net.ErrClosed)
+	select {
+	case <-a.wake:
+		t.Fatal("an unsuccessful retry must wait for the normal scan interval")
+	default:
+	}
+}
+
 func TestBusyQueueFailsOpen(t *testing.T) {
 	c := capture{}
 	cancelled := false
@@ -213,7 +248,6 @@ func TestBusyQueueFailsOpen(t *testing.T) {
 	c.cursor = func(h bool, _ point) { hidden = h }
 	c.arm(newPointer(exampleBoard(), 1), make(chan packet, 1), func() { cancelled = true })
 	push := input{x: 2559, y: 106, dx: 10}
-	c.event(push)
 	if !c.event(push) || !hidden {
 		t.Fatal("failed to engage")
 	}
@@ -244,8 +278,9 @@ func TestQuitWaitsForReleaseOfRemoteDrag(t *testing.T) {
 	done, _ := startLink(t, a, b)
 	until(t, "connect", func() bool { return a.view().Online })
 	push := input{x: 1200, y: 400, dx: 12}
-	a.capture.event(push)
-	a.capture.event(push)
+	if !a.capture.event(push) {
+		t.Fatal("unable to enter")
+	}
 	a.capture.event(input{button: 1, down: true})
 	finished(t, pressed)
 	b.close()
@@ -289,7 +324,7 @@ func TestScalingPersistsAndMemberCannotChangeGroupLayout(t *testing.T) {
 	}
 	a.capture.cursor = func(bool, point) {}
 	push := input{x: 450, y: 800, dy: 10}
-	if a.capture.event(push) || !a.capture.event(push) {
+	if !a.capture.event(push) {
 		t.Fatal("ignored bottom layout")
 	}
 	if err := a.changeLayout(editBoard(a.view().Desk)); err == nil {

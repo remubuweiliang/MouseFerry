@@ -38,13 +38,16 @@
   <div class="bar-actions">
    <span class="pill" id="connection" role="status">…</span>
    <button id="pause" class="secondary compact" hidden><svg class="icon"><use href="#i-pause"/></svg><span></span></button>
-   <label class="language">
-    <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
-    <select id="language" data-label="language" data-tip="language">
-     <option value="" data-i18n="system"></option>
-    </select>
-    <svg class="chevron" aria-hidden="true" viewBox="0 0 12 12"><path d="m2 4 4 4 4-4"/></svg>
-   </label>
+   <div class="language">
+    <button id="language" aria-haspopup="menu" aria-expanded="false" aria-controls="languageMenu" data-tip="language">
+     <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
+     <span id="languageName"></span>
+     <svg class="chevron" aria-hidden="true" viewBox="0 0 12 12"><path d="m2 4 4 4 4-4"/></svg>
+    </button>
+    <div id="languageMenu" role="menu" data-label="language" hidden>
+     <button role="menuitemradio" value="" tabindex="-1" data-i18n="system"></button>
+    </div>
+   </div>
    <button class="icon-btn" data-action="help" data-label="help" data-tip="help"><svg class="icon"><use href="#i-help"/></svg></button>
   </div>
  </div>

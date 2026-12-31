@@ -52,13 +52,13 @@ func newPointer(d board, self int) *pointer {
 func touching(m monitor, e input) (int, int, float64, int) {
 	x, y := e.x-m.Left, e.y-m.Top
 	switch {
-	case x >= m.Width-2 && e.dx > 0:
+	case x == m.Width-1 && e.dx > 0:
 		return right, e.dx, float64(y) / float64(m.Height-1), min(y, m.Height-1-y)
-	case x <= 1 && e.dx < 0:
+	case x == 0 && e.dx < 0:
 		return left, -e.dx, float64(y) / float64(m.Height-1), min(y, m.Height-1-y)
-	case y >= m.Height-2 && e.dy > 0:
+	case y == m.Height-1 && e.dy > 0:
 		return bottom, e.dy, float64(x) / float64(m.Width-1), min(x, m.Width-1-x)
-	case y <= 1 && e.dy < 0:
+	case y == 0 && e.dy < 0:
 		return top, -e.dy, float64(x) / float64(m.Width-1), min(x, m.Width-1-x)
 	}
 	return -1, 0, 0, 0
@@ -97,11 +97,18 @@ func (p *pointer) handle(e input, now time.Time) action {
 			e.y = min(m.Top+m.Height-1, max(m.Top, e.y))
 		}
 	}
-	if i < 0 || e.held || e.button != 0 || now.Before(p.cooldown) {
+	if i < 0 || e.held || e.button != 0 {
 		p.contact = time.Time{}
 		return action{}
 	}
 	m := p.desk.Tiles[i].Monitor
+	if now.Before(p.cooldown) {
+		// 只拦住返回后仍在边界的残余事件，回到屏内的真实移动允许立即再次跨屏。
+		if (e.dx != 0 || e.dy != 0) && e.x > m.Left && e.x < m.Left+m.Width-1 && e.y > m.Top && e.y < m.Top+m.Height-1 {
+			p.cooldown = time.Time{}
+		}
+		return action{}
+	}
 	side, push, f, corner := touching(m, e)
 	r := p.desk.Rules
 	if side < 0 || corner < min(r.Corner, min(m.Width, m.Height)/4) {
@@ -113,10 +120,9 @@ func (p *pointer) handle(e input, now time.Time) action {
 		p.contact = time.Time{}
 		return action{}
 	}
-	// 初次触边留给本地 Dock、菜单和滚动条。再次向外推才进入邻屏。
+	// Windows 到边界时可能只报告最后一个像素。首帧也要计入推力。
 	if p.contact.IsZero() || p.edge != side || p.source != i || now.Sub(p.last) > max(180*time.Millisecond, time.Duration(r.Dwell+150)*time.Millisecond) {
-		p.contact, p.last, p.edge, p.source, p.push = now, now, side, i, 0
-		return action{}
+		p.contact, p.edge, p.source, p.push = now, side, i, 0
 	}
 	p.last = now
 	p.push += push

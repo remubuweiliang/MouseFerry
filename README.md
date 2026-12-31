@@ -4,7 +4,7 @@
 
 在同一个局域网里，用一只鼠标操作 **2 到 8 台 Mac 或 Windows 电脑**。把指针推过屏幕边缘，就可以在另一台电脑点击、滚动和拖动。拿起组内另一只鼠标，同样可以跨屏。
 
-**v0.3.1 预览版** · [下载与校验值](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.1) · [MIT 许可](LICENSE)
+**v0.3.2 预览版** · [下载与校验值](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.3.2) · [MIT 许可](LICENSE)
 
 ![示例设备组。管理机在左，Windows 在右，另一台 Mac 在上方](docs/layout-zh-Hans.png)
 
@@ -12,12 +12,12 @@
 
 | 系统 | 安装包 | 安装方法 |
 | --- | --- | --- |
-| macOS 13 及以上，Apple 芯片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/MouseFerry-macOS.dmg) | 打开镜像，将应用拖到「应用程序」，从那里启动。在「系统设置 → 隐私与安全性 → 辅助功能」允许 MouseFerry。系统询问本地网络权限时也请允许。 |
-| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/MouseFerry-Windows-Setup.exe) | 按提示安装到当前用户目录，安装程序自动选择架构。若提示缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，请先安装。仅在可信的专用网络上允许防火墙访问。 |
+| macOS 13 及以上，Apple 芯片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/MouseFerry-macOS.dmg) | 打开镜像，将应用拖到「应用程序」，从那里启动。在「系统设置 → 隐私与安全性 → 辅助功能」允许 MouseFerry。系统询问本地网络权限时也请允许。 |
+| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/MouseFerry-Windows-Setup.exe) | 按提示安装到当前用户目录，安装程序自动选择架构。若提示缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，请先安装。仅在可信的专用网络上允许防火墙访问。 |
 
-Mac 使用本地签名，未经 Apple 公证。Windows 安装包没有 Authenticode 发行签名。请核对下载来源和 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.1/SHA256SUMS.txt)。若设备策略限制运行，请保留系统保护设置，可选择[自行构建](#构建和测试)。安装程序不会添加系统服务、开机启动项或防火墙例外。
+Mac 使用本地签名，未经 Apple 公证。Windows 安装包没有 Authenticode 发行签名。请核对下载来源和 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.3.2/SHA256SUMS.txt)。若设备策略限制运行，请保留系统保护设置，可选择[自行构建](#构建和测试)。安装程序不会添加系统服务、开机启动项或防火墙例外。
 
-**从 v0.3.0 更新到 v0.3.1** 可以保留配对和布局。如果用 Mac 上的鼠标跨屏时指针在边缘闪回，先更新发起跨屏的 Mac。组内的 Windows 可以继续使用 v0.3.0。
+**从 v0.3.0 或 v0.3.1 升级** 会保留配对、布局和鼠标偏好。请在两端都退出旧版并安装 v0.3.2，这样无论鼠标连在哪台电脑上，都能使用新的触边和移动处理。Windows 请从系统托盘退出，Mac 请按 ⌘Q。
 
 **从 0.1 或 0.2 升级时，请先退出组内所有旧版，全部更新后重新配对。** 保留本机身份、语言、暂停状态和滚轮方向。旧的单向授权不会自动授予双向控制，也不会沿用旧版屏幕位置。0.1 和 0.2 无法连接到 0.3 系列。
 
@@ -53,7 +53,7 @@ Mac 使用本地签名，未经 Apple 公证。Windows 安装包没有 Authentic
 
 | 情况 | 行为与操作 |
 | --- | --- |
-| 首次触边 | 继续向外推一小段进入邻屏。可从另一边继续到下一台，也可沿原边返回。 |
+| 首次触边 | 首次向外触边的移动就计入穿越力度。新组默认触边即切换。升级后若仍需多推一下，在管理机的「鼠标偏好」把「边缘停留」设为 **0 毫秒**、「穿越力度」设为 **1**，保存即可。四角保护仍有效。 |
 | 常规操作 | 支持移动、双击、左右中键、两枚侧键、水平和垂直滚动、屏幕内拖动。按住鼠标键时不会切换到另一台电脑。 |
 | 同时用鼠标 | 同一组一次只转发一只鼠标。目标电脑的实体鼠标优先，移动或点击即可收回。正在本机拖动时会拒绝新的远端控制。 |
 | 紧急暂停 | Mac 按 **Ctrl + Option + M**，Windows 按 **Ctrl + Alt + M**。也可用菜单栏或托盘暂停。暂停管理机会中止全组连接。 |
@@ -66,6 +66,7 @@ Mac 使用本地签名，未经 Apple 公证。Windows 安装包没有 Authentic
 
 - 找不到设备时，请确认加入方已开启配对，两边版本兼容，处在同一可互访的私有或链路本地 IPv4 子网。访客 Wi-Fi 隔离、VPN 和防火墙可能阻断访问。广播受限时可以手填 IP。已配对成员更换 IP 后，管理机可在设备菜单输入新地址重连。
 - 看得到设备但不能操作时，检查是否暂停、是否授予 Mac 辅助功能权限，以及目标屏幕是否有可穿越的边。管理机上灰色状态表示离线或未就绪。
+- 若指针偶尔停顿后快速追上，接收端会合并同一段积压的移动，保留按下、松开和滚动的顺序。连接意外断开后，管理机会立即重试一次。若仍有卡顿，可将其中一台改接网线做对比，或让两台电脑靠近同一接入点。软件无法消除无线干扰和重传造成的等待。
 - **Mac 已打开辅助功能，应用仍提示权限未就绪**。更新或替换应用后，旧授权可能仍指向之前的版本。按 ⌘Q 退出 MouseFerry，进入「系统设置 → 隐私与安全性 → [辅助功能](https://support.apple.com/zh-cn/guide/mac-help/mh43185/mac)」，选中 MouseFerry 并用「−」移除旧条目。点「+」添加 `/Applications/MouseFerry.app`，打开开关后重启应用。只移除权限列表中的条目，保留应用和配对记录。
 - 局域网发现用 UDP `49837`，连接用 TCP `49836`。仅在开放配对的时段向普通发现请求显示名称、系统和公开身份。配对短码由 TLS 1.3 会话导出，重连时双向核对保存的设备公钥。广播、名称和 IP 仅用于寻址。
 - 身份与设置位于 Mac 的 `~/Library/Application Support/MouseFerry` 或 Windows 的 `%LOCALAPPDATA%\MouseFerry`。请勿复制或公开 `identity`。Windows 使用当前用户的 DPAPI，Mac 使用用户私有文件。无需云账号或公网中继。
