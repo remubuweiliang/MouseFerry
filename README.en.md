@@ -120,6 +120,8 @@ The optional stability tests simulate one-way delay, a silent outage and recover
 MF_SOAK_DURATION=1m go test -tags soak -race -count=1 -run '^Test(SlowLinkAndSilentDisconnect|LongSession)$' -timeout 4m .
 ```
 
+With a local Linux Docker engine, you can also run `bash tests/virtual-lan.sh`. Four containers on an internal bridge test same-name discovery, independent pairing in two groups and automatic reconnection after an IP change. The test uses temporary identities and simulated input, then cleans up its resources.
+
 On a Mac with Xcode Command Line Tools, run the WebKit tests and build both installers. For Mac only, use `bash release.sh mac` without NSIS or go-winres. The `app` target creates just the universal app. The `windows` target creates just the Windows installer.
 
 ```sh

@@ -120,6 +120,8 @@ node --test layout.test.cjs
 MF_SOAK_DURATION=1m go test -tags soak -race -count=1 -run '^Test(SlowLinkAndSilentDisconnect|LongSession)$' -timeout 4m .
 ```
 
+本機有 Linux Docker 引擎時，可選擇執行 `bash tests/virtual-lan.sh`。指令碼在內部網橋上用四個容器驗證同名裝置探索、兩組獨立配對，以及成員更換 IP 後自動重新連線。測試使用暫時身分與模擬輸入，結束後會清理測試資源。
+
 在安裝 Xcode Command Line Tools 的 Mac 上可執行 WebKit 介面測試並產生安裝檔。只打包 Mac 時使用 `bash release.sh mac`，無須 NSIS 或 go-winres。`app` 只建立通用應用程式，`windows` 只建立 Windows 安裝檔。
 
 ```sh
