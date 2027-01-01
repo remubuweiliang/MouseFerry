@@ -4,20 +4,18 @@
 
 在同一個區域網路中，以一隻滑鼠操作 **2 到 8 台 Mac 或 Windows 電腦**。將指標推過螢幕邊緣，就能在另一台電腦按一下、捲動或拖曳。拿起群組內其他電腦的滑鼠，也能跨螢幕操作。鍵盤可以接在另一台電腦上。兩端各自授權後，輸入會跟著指標移動。
 
-**v0.5.0 預覽版** · [下載與檢查碼](https://github.com/remubuweiliang/MouseFerry/releases) · [MIT 授權](LICENSE)
+**v0.5.0 預覽版** · [下載與檢查碼](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.5.0) · [MIT 授權](LICENSE)
 
 ![群組範例。管理電腦在左，Windows 在右，另一台 Mac 在上方](docs/layout-zh-Hant.png)
 
 ## 安裝與升級
 
-本文對應 v0.5.0 原始碼。請依 Release 標示的版本下載安裝程式與檢查碼。若尚未提供此版本，可依下方的建置步驟自行產生。
-
 | 系統 | 安裝檔 | 安裝方式 |
 | --- | --- | --- |
-| macOS 13 或更新版本，Apple 晶片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases) | 打開磁碟映像檔，將程式拖至「應用程式」，從該處開啟。在「系統設定 → 隱私權與安全性 → 輔助使用」允許 MouseFerry。系統要求區域網路權限時也請允許。 |
-| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases) | 安裝程式會自動選擇架構。在「選擇安裝位置」頁面按「瀏覽」或直接輸入路徑。若缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，請先安裝。僅在可信任的私人網路上允許防火牆存取。 |
+| macOS 13 或更新版本，Apple 晶片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/MouseFerry-macOS.dmg) | 打開磁碟映像檔，將程式拖至「應用程式」，從該處開啟。在「系統設定 → 隱私權與安全性 → 輔助使用」允許 MouseFerry。系統要求區域網路權限時也請允許。 |
+| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/MouseFerry-Windows-Setup.exe) | 安裝程式會自動選擇架構。在「選擇安裝位置」頁面按「瀏覽」或直接輸入路徑。若缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，請先安裝。僅在可信任的私人網路上允許防火牆存取。 |
 
-Mac 採本機簽署，未經 Apple 公證。Windows 安裝檔沒有 Authenticode 發行者簽章。請核對下載來源與 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases)。若裝置原則限制執行，請保留系統保護設定，可考慮[自行建置](#建置與測試)。安裝程式不會新增系統服務、開機啟動項目或防火牆例外。
+Mac 採本機簽署，未經 Apple 公證。Windows 安裝檔沒有 Authenticode 發行者簽章。請核對下載來源與 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/SHA256SUMS.txt)。若裝置原則限制執行，請保留系統保護設定，可考慮[自行建置](#建置與測試)。安裝程式不會新增系統服務、開機啟動項目或防火牆例外。
 
 **從 v0.3.x 或 v0.4.0 升級**會保留配對、螢幕排列和滑鼠偏好設定。請先從系統匣結束 Windows 端，在 Mac 按 ⌘Q 結束程式，再分別升級。原有滑鼠授權不變。鍵盤跟隨需要管理電腦和收發雙方都使用 0.4 或更新版本。
 

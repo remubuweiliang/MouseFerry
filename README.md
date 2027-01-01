@@ -4,20 +4,18 @@
 
 在同一个局域网里，用一只鼠标操作 **2 到 8 台 Mac 或 Windows 电脑**。把指针推过屏幕边缘，就可以在另一台电脑点击、滚动和拖动。拿起组内另一只鼠标，同样可以跨屏。键盘可以接在另一台电脑上。两端分别授权后，输入跟着指针走。
 
-**v0.5.0 预览版** · [下载与校验值](https://github.com/remubuweiliang/MouseFerry/releases) · [MIT 许可](LICENSE)
+**v0.5.0 预览版** · [下载与校验值](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.5.0) · [MIT 许可](LICENSE)
 
 ![示例设备组。管理机在左，Windows 在右，另一台 Mac 在上方](docs/layout-zh-Hans.png)
 
 ## 安装和升级
 
-本文对应 v0.5.0 源码。请按 Release 标注的版本下载安装包和校验值。若尚无此版本的安装包，可按下文的构建步骤生成。
-
 | 系统 | 安装包 | 安装方法 |
 | --- | --- | --- |
-| macOS 13 及以上，Apple 芯片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases) | 打开镜像，将应用拖到「应用程序」，从那里启动。在「系统设置 → 隐私与安全性 → 辅助功能」允许 MouseFerry。系统询问本地网络权限时也请允许。 |
-| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases) | 安装程序自动选择架构。在「选择安装位置」页点击「浏览」或直接输入路径。若提示缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，请先安装。仅在可信的专用网络上允许防火墙访问。 |
+| macOS 13 及以上，Apple 芯片或 Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/MouseFerry-macOS.dmg) | 打开镜像，将应用拖到「应用程序」，从那里启动。在「系统设置 → 隐私与安全性 → 辅助功能」允许 MouseFerry。系统询问本地网络权限时也请允许。 |
+| Windows 10/11，x64 或 ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/MouseFerry-Windows-Setup.exe) | 安装程序自动选择架构。在「选择安装位置」页点击「浏览」或直接输入路径。若提示缺少 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)，请先安装。仅在可信的专用网络上允许防火墙访问。 |
 
-Mac 使用本地签名，未经 Apple 公证。Windows 安装包没有 Authenticode 发行签名。请核对下载来源和 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases)。若设备策略限制运行，请保留系统保护设置，可选择[自行构建](#构建和测试)。安装程序不会添加系统服务、开机启动项或防火墙例外。
+Mac 使用本地签名，未经 Apple 公证。Windows 安装包没有 Authenticode 发行签名。请核对下载来源和 [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/SHA256SUMS.txt)。若设备策略限制运行，请保留系统保护设置，可选择[自行构建](#构建和测试)。安装程序不会添加系统服务、开机启动项或防火墙例外。
 
 **从 v0.3.x 或 v0.4.0 升级**会保留配对、布局和鼠标偏好。先从系统托盘退出 Windows 端，在 Mac 按 ⌘Q 完全退出，然后分别升级。原有鼠标授权保持不变。键盘跟随需要管理机和收发双方都使用 0.4 或以上版本。
 

@@ -4,20 +4,18 @@
 
 Use one mouse across **2 to 8 Macs or Windows PCs** on the same local network. Push through a screen edge to click, scroll and drag on a neighboring computer. You can start with the mouse on any computer in the group. A keyboard connected to another computer can follow the pointer once both computers opt in.
 
-**v0.5.0 preview** · [Downloads and checksums](https://github.com/remubuweiliang/MouseFerry/releases) · [MIT license](LICENSE)
+**v0.5.0 preview** · [Downloads and checksums](https://github.com/remubuweiliang/MouseFerry/releases/tag/v0.5.0) · [MIT license](LICENSE)
 
 ![Example group with a host on the left, a Windows PC to its right and another Mac above](docs/layout-en.png)
 
 ## Install or upgrade
 
-This guide covers the v0.5.0 source. Check the version on the release page and use the checksums from the same release. If a matching package is unavailable, follow the build steps below.
-
 | System | Installer | Instructions |
 | --- | --- | --- |
-| macOS 13 or later, Apple silicon or Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases) | Open the image, drag MouseFerry to Applications and launch it there. Allow MouseFerry under System Settings → Privacy & Security → Accessibility. Allow Local Network access when prompted. |
-| Windows 10/11, x64 or ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases) | Setup detects your architecture. On the Choose Install Location page, click Browse or type a path. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if prompted. Allow firewall access only on trusted private networks. |
+| macOS 13 or later, Apple silicon or Intel | [MouseFerry-macOS.dmg](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/MouseFerry-macOS.dmg) | Open the image, drag MouseFerry to Applications and launch it there. Allow MouseFerry under System Settings → Privacy & Security → Accessibility. Allow Local Network access when prompted. |
+| Windows 10/11, x64 or ARM64 | [MouseFerry-Windows-Setup.exe](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/MouseFerry-Windows-Setup.exe) | Setup detects your architecture. On the Choose Install Location page, click Browse or type a path. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if prompted. Allow firewall access only on trusted private networks. |
 
-The Mac app has an ad hoc signature and has not been notarized by Apple. The Windows installer has no Authenticode publisher signature. Check the download source and [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases). If device policy blocks installation, keep protections enabled and consider [building from source](#build-and-test). Installation adds no services, startup items or firewall rules.
+The Mac app has an ad hoc signature and has not been notarized by Apple. The Windows installer has no Authenticode publisher signature. Check the download source and [SHA256SUMS.txt](https://github.com/remubuweiliang/MouseFerry/releases/download/v0.5.0/SHA256SUMS.txt). If device policy blocks installation, keep protections enabled and consider [building from source](#build-and-test). Installation adds no services, startup items or firewall rules.
 
 **Upgrading from v0.3.x or v0.4.0** keeps your pairings, layout and mouse preferences. Quit MouseFerry from the Windows tray and press ⌘Q on Mac before updating. Existing mouse permissions stay in place. Keyboard sharing requires 0.4 or later on the host and both participating computers.
 
